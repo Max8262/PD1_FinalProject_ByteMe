@@ -1,4 +1,4 @@
-# <Your Game Title>
+# ByteME
 
 <!--
 Program Design (I) — Final Project (Snake) · NCKU CSIE
@@ -15,7 +15,7 @@ Eat, grow, don't byte yourself.
 
 | Student ID | Contribution (parts worked on) |
 | --- | --- |
-| <F74156144> | <Programming, Sound, Art> |
+| F74156144 | <Programming, Sound, Art> |
 
 
 ## Links
