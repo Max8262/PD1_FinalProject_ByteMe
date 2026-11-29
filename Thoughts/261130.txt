@@ -1,0 +1,74 @@
+Map system
+    -Self Defined Custom Map
+        --Custom Map Maker & Random Shape
+        """
+        Users can define a self drawn shape on a map maker that is on a open canvas.
+        The maker should provide a clean, intuitive UI that is easy for users to 
+        use with existing presets for inspiration. Additonally, users should also be
+        able to press a button for a random shape that cycles through the existing presets.
+        Or they could stick to the basics and type 2 arbitrary numbers (N,M), that represent a N x M grid.
+        """
+        
+        
+Booster System
+    -Speed up/down (neutral)
+    """
+    On the map exists speed up or speed down orbs that could temporarily increase
+    or decrease the snake's velocity. This is added to add more surprising factors
+    to the game, as speed is an important factor that affects the difficulty and 
+    tempo of the game.
+    """
+
+    -Reverse control (negative)
+    """
+    Reverse control orb would suddenly change the user's WASD key into SDWA for the
+    snake to go up, left, down, right. This would mean that the controls would suddenly
+    be inverted and can be an element of surprise whilst increasing the difficulty of
+    the game.
+    """
+
+    -Head inversion (neutral) // this is in consideration
+    """
+    The snake's head would suddenly be the tail and vice versa. The direction of the 
+    new head would be the opposite of the snake's tail. This would sometimes be the demise 
+    of the player, as the head might hit its own tail thus ending in a game over. 
+    """
+    -Protection
+    """
+    The snake's would gain a layer of protection for a set amount of time, in this timeframe,
+    if the snake bites itself or hits a wall, the snake would spawn from the center of the map.
+    Additonally, they would gain 3 seconds of immortality. This gives the user a chance to start
+    again while keeping their progress.  
+    """
+    -Portal
+    """
+    Portals would spawn randomly with two icons that are at least a certain manhattan distance 
+    that depends on the snakes' length. This creates a good or bad situation for the user as the 
+    portals could save/put the snake in awkward situations.
+    """
+    -Corrupted blocks
+    """
+    Corrupted blocks would be generated once A food has to be eaten for a set period of time,
+     this corrupted block would have the same properties as a wall, This urges the user to
+    consume the blocks as quickly as possible.
+    """
+    -Magnets
+    """
+    Magnets would randomly appear on the map just like how A magnet would act, food with a
+    certain manhattan distance to any snake block would be sucked and absorbed by the snake.
+    """
+
+    -Map Sudden Transformation
+    """
+    Users tend to get bored after playing on the same map for a period of time, to increase
+    the difficulty of the game, the map would suddenly change to any shape to change the tempo
+    of the game
+    """
+
+Gamemodes
+    -Coop
+    -Comp Mode
+        -Player
+        -Bot
+    -Freeplay
+    -Parkour
