@@ -88,7 +88,11 @@ Apples give **random multipliers for the coins or spawn probability for the appl
 
 ### 2.9 Coins
 
-Coins add a measily one point to the goal.
+Coins add a measily one*x point to the goal, players could bet on it to make a coin worth higher.
+
+### Experience Points
+
+Experience Points would randomly spawn on the map. Users could pick it up and level up their odds.
 
 ---
 
