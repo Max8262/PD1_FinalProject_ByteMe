@@ -43,10 +43,10 @@ Boosters are orbs and objects that appear on the map and add surprise.
 |---|---|---|
 | Speed Up / Down | Neutral | |
 | Reverse Control | Negative | |
-| Head Inversion | Neutral | Under consideration |
+| Head Inversion | Neutral | |
 | Protection | n/a | |
 | Portal | n/a | |
-| Corrupted Blocks | n/a | |
+| Fentanyl  | n/a | |
 | Magnets | n/a | |
 | Apples | n/a | |
 
@@ -58,7 +58,7 @@ Speed orbs temporarily increase or decrease the snake's velocity. Speed strongly
 
 The reverse orb suddenly inverts the controls. Pressing **S / D / W / A** moves the snake **up / left / down / right** (instead of the usual W / A / S / D). The sudden inversion adds surprise and difficulty.
 
-### 2.3 Head Inversion (Neutral, under consideration)
+### 2.3 Head Inversion (Neutral, under consideration) -> Percocet
 
 The snake's head becomes its tail and vice versa. The new head's direction is opposite to the old tail's direction. This can cause a game over if the new head runs straight into the body.
 
@@ -74,17 +74,21 @@ The snake gains a protective layer for a set time.
 
 Portals spawn randomly as a pair of icons, separated by at least a minimum **Manhattan distance that scales with snake length**. They can save the snake or trap it in an awkward spot.
 
-### 2.6 Corrupted Blocks
+### 2.6 Fentanyl 
 
-Corrupted blocks spawn if food is not eaten within a set period of time (see [Open Questions](#5-open-questions)). They behave like walls. This pushes the player to eat food quickly.
+Fentanyl spawn randomly on the map. They behave like walls. This pushes the player to eat coins quickly.
 
 ### 2.7 Magnets
 
 Magnets spawn randomly on the map and act like real magnets. Food within a set **Manhattan distance** of any snake segment is pulled in and absorbed.
 
-### 2.8 Apples
+### 2.8 Casino Entry
 
-Apples give **random multipliers for snake growth**.
+Apples give **random multipliers for the coins or spawn probability for the apples**.
+
+### 2.9 Coins
+
+Coins add a measily one point to the goal.
 
 ---
 
