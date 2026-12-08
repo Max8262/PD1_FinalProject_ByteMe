@@ -1,4 +1,4 @@
-# ByteME
+# All in Anaconda
 
 <!--
 Program Design (I) — Final Project (Snake) · NCKU CSIE
