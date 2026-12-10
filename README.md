@@ -31,27 +31,54 @@ Eat, grow, don't byte yourself.
 ## How to Build and Run
 
 - **Language:** C / C++
-- **Compiler / tools:** <e.g., gcc / g++, or the engine/library you used such as Raylib or SDL>
-- **Platform tested on:** <e.g., Windows 11 / macOS / Linux>
+- **Compiler / tools:** g++ (C++17), GNU make, Raylib
+- **Platform tested on:** Windows 11
 
 **Build**
 
 ```
-<e.g., gcc main.c -o snake>        (or your Makefile / build command)
+make                 (builds all_in_anaconda.exe)
+make test            (optional: runs the game-logic tests, no window needed)
+make web             (optional: browser build into build/web, needs emscripten)
 ```
 
 **Run**
 
 ```
-<e.g., ./snake>                    (or snake.exe on Windows)
+./all_in_anaconda.exe            (or: make run)
 ```
 
-<Any extra setup notes: how to install the library, required files, etc.>
+The Makefile expects Raylib in `C:/raylib/raylib/src` (the default of the Raylib
+Windows installer, which also ships the `w64devkit` compiler). If yours is
+elsewhere, pass the folder that holds `raylib.h` and `libraylib.a`:
+`make RAYLIB_PATH=/path/to/raylib/src`.
+
+**Code layout**
+
+| Folder | What it is |
+| --- | --- |
+| `src/core` | Game-logic library (`libanaconda_core.a`): map, snake, items, effects, rules, bot. No graphics. |
+| `src/ui` | Drawing library (`libanaconda_ui.a`): board, HUD, widgets, map maker. Uses Raylib. |
+| `src/app`, `main.cpp` | The application: window, screens, keyboard input. |
+| `tests` | Headless tests for the game-logic library. |
 
 ## Controls
 
-- **Move:** W / A / S / D  (up / left / down / right)
-- <Other keys: start / pause / restart / quit, etc.>
+- **Move:** W / A / S / D or the arrow keys  (up / left / down / right)
+- **M:** molt (Freeplay)
+- **G:** gamble a third of your length for a higher coin value (Freeplay)
+- **1 / 2:** expand your map / gamble for the jackpot after eating a reward (Comp Mode)
+- **P:** pause  ·  **R:** restart  ·  **Esc:** back to the menu
+- **N:** next course after winning a Parkour course
+- **Map Maker:** left mouse draws floor, right mouse erases
+
+**Playtest bot**
+
+`make playtest` lets a bot play every mode without a window (`make playtest GAMES=50`
+for more games per setup). It prints win/loss numbers per mode, a checklist of how
+often each mechanic happened, and any broken game rule together with the seed of the
+game it happened in (the same `GAMES` value replays the same games). Source:
+`tools/playtest.cpp`.
 
 ## Features
 

@@ -65,8 +65,19 @@ Booster System
     of the game
     """
 
+    -Map Sudden Rotation or Scaling
+    """
+    Map would suddenly be rotated by clockwise or counterclockwise, or its length , adding difficulty to the users
+    """
+
+    -Apples
+    ***
+    Random multipliers for snake growth.    
+    ***
+
 Gamemodes
     -Coop
+    
     -Comp Mode
         -Player
         -Bot

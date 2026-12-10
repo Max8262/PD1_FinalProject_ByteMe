@@ -1,0 +1,4 @@
+# Build output
+build/
+all_in_anaconda
+all_in_anaconda.exe
