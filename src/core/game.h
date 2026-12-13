@@ -28,7 +28,7 @@ struct GameRules {
   bool finiteCoins = false;     // Parkour: win by eating every coin.
   int coinsOnMap = 2;           // Kept topped up unless coins are finite.
   int goalScore = 30;           // Score needed to win.
-  float moveInterval = 0.13f;   // Seconds between steps at normal speed.
+  float moveInterval = 0.20f;   // Seconds between steps at normal speed.
 };
 
 // Everything needed to start a game.
