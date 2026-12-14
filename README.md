@@ -67,10 +67,16 @@ elsewhere, pass the folder that holds `raylib.h` and `libraylib.a`:
 - **Move:** W / A / S / D or the arrow keys  (up / left / down / right)
 - **M:** shed skin: drop a third of your length and smash Bouncers, but see less for a while (Freeplay)
 - **1 / 2 / 3:** Safe Bet / High Roller / All-In after eating a Jackpot Apple (Freeplay)
-- **1 / 2:** expand your map / gamble for the jackpot after eating a Reward (Comp Mode)
 - **P:** pause  ·  **R:** restart  ·  **Esc:** back to the menu
 - **N:** next course after winning a Parkour course
+- **F11:** borderless full screen. The window can also be resized; the game scales to fit.
 - **Map Maker:** left mouse draws floor, right mouse erases
+
+**Developer testing**
+
+Start the game with `./all_in_anaconda.exe --bot` to watch a bot play Freeplay.
+In that mode only, **B** hands the snake to the bot or takes it back and **Tab**
+changes its speed (x1 / x4 / x16). Players starting the game normally never see the bot.
 
 **Playtest bot**
 

@@ -29,5 +29,4 @@ void GameStats::accumulate(const GameStats& other) {
     betsLost[i] += other.betsLost[i];
   }
 
-  mapExpansions += other.mapExpansions;
 }

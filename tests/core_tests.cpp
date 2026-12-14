@@ -4,7 +4,6 @@
 #include <cstdio>
 
 #include "core/bot.h"
-#include "core/comp_match.h"
 #include "core/game.h"
 #include "core/game_modes.h"
 #include "core/random.h"
@@ -30,28 +29,6 @@ static void testShapesAreConnected() {
   }
 }
 
-static void testDiagonalHalves() {
-  for (int size = 5; size <= 30; size++) {
-    const GameMap upper = GameMap::diagonalHalf(size, size + 3, true);
-    const GameMap lower = GameMap::diagonalHalf(size, size + 3, false);
-    CHECK(upper.isFloorConnected());
-    CHECK(lower.isFloorConnected());
-    // The halves mirror each other and never share a cell.
-    CHECK(upper.count(Cell::Floor) == lower.count(Cell::Floor));
-    for (int y = 0; y < upper.height(); y++) {
-      for (int x = 0; x < upper.width(); x++) {
-        CHECK(!(upper.isWalkable({x, y}) && lower.isWalkable({x, y})));
-      }
-    }
-  }
-}
-
-static void testExpand() {
-  const GameMap map = GameMap::fromShape(MapShape::Rectangle, 6, 6);
-  const GameMap bigger = map.expanded();
-  CHECK(bigger.width() == 8 && bigger.count(Cell::Floor) == 64);
-}
-
 // Dead ends are the tips where a snake cannot turn around.
 static void testDeadEnds() {
   // A 3x3 room with a corridor of two cells sticking out to the right.
@@ -68,12 +45,6 @@ static void testDeadEnds() {
   CHECK(!deadEnd[1 * 6 + 2]);  // The room itself is fine.
   CHECK(!deadEnd[0]);
 
-  // Both pointed ends of a Comp half are dead ends; its middle is not.
-  const GameMap half = GameMap::diagonalHalf(8, 8, true);
-  const std::vector<bool> halfDeadEnd = half.deadEndCells();
-  CHECK(halfDeadEnd[0 * 8 + 6]);
-  CHECK(halfDeadEnd[6 * 8 + 0]);
-  CHECK(!halfDeadEnd[1 * 8 + 1]);
 }
 
 static void testSnake() {
@@ -157,27 +128,6 @@ static void fuzzFreeplay() {
   }
 }
 
-static void fuzzComp() {
-  int finished = 0;
-  for (int round = 0; round < 30; round++) {
-    CompMatch match(8 + round % 10, 8 + round % 7);
-    for (int frame = 0; frame < 40000 && match.result() == CompResult::InProgress; frame++) {
-      if (match.playerMustChoose()) {
-        match.choosePlayerReward(frame % 2 == 0 ? RewardChoice::ExpandMap : RewardChoice::Jackpot);
-      }
-      // The bot's brain drives the player's snake as well.
-      if (!match.playerGame().snake().hasQueuedTurn()) {
-        match.steerPlayer(chooseBotDirection(match.playerGame()));
-      }
-      match.update(1.0f / 60.0f);
-      checkInvariants(match.playerGame());
-      checkInvariants(match.botGame());
-    }
-    if (match.result() != CompResult::InProgress) finished++;
-  }
-  CHECK(finished == 30);  // Every match must end with a winner.
-}
-
 static void testParkourIsWinnable() {
   for (int level = 0; level < parkourLevelCount(); level++) {
     Game game(makeParkourSetup(level));
@@ -192,15 +142,12 @@ static void testParkourIsWinnable() {
 int main() {
   seedRandom(12345);
   testShapesAreConnected();
-  testDiagonalHalves();
-  testExpand();
   testDeadEnds();
   testSnake();
   testCasinoMaths();
   testParkourLevels();
   testParkourIsWinnable();
   fuzzFreeplay();
-  fuzzComp();
 
   if (failures == 0) std::printf("All core tests passed.\n");
   return failures == 0 ? 0 : 1;

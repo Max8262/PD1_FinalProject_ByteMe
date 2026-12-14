@@ -5,7 +5,6 @@ const char* itemName(ItemType type) {
   switch (type) {
     case ItemType::Coin:           return "Snake Dollar";
     case ItemType::XpOrb:          return "VIP Point";
-    case ItemType::Reward:         return "Reward";
     case ItemType::JackpotApple:   return "Jackpot Apple";
     case ItemType::SpeedUp:        return "Hot Streak";
     case ItemType::SpeedDown:      return "Cold Feet";

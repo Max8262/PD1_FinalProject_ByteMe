@@ -5,13 +5,15 @@
 
 #include <memory>
 
-#include "core/comp_match.h"
+#include "core/auto_player.h"
 #include "core/game.h"
 #include "raylib.h"
 #include "ui/map_editor.h"
 
 class App {
  public:
+  // The size the screens are laid out for. The window can be any size; the
+  // picture is scaled to fit it (see App::frame).
   static constexpr int kScreenWidth = 1280;
   static constexpr int kScreenHeight = 720;
 
@@ -22,13 +24,16 @@ class App {
 
   bool wantsToQuit() const { return wantsToQuit_; }
 
+  // Developer testing: skips the menu and starts a Freeplay game played by
+  // the bot (`all_in_anaconda --bot`). Players never see this.
+  void watchBot();
+
  private:
-  enum class Screen { MainMenu, MapEditor, Solo, Comp };
+  enum class Screen { MainMenu, MapEditor, Solo };
 
   // Starting games
   void startFreeplay();
   void startParkour(int level);
-  void startComp();
   void restartSolo();
   void beginCountdown();
   bool isCountingDown(float dt);
@@ -37,14 +42,14 @@ class App {
   void runMainMenu();
   void runMapEditor();
   void runSolo(float dt);
-  void runComp(float dt);
 
   void updateSolo(float dt);
+  void updateSoloWithBot(float dt);
+  void updateBotKeys();
+  void drawBotBanner(Rectangle area) const;
   void drawSolo();
   void drawBetMenu();
   void drawStory(Rectangle panel) const;
-  void updateComp(float dt);
-  void drawComp();
 
   Screen screen_ = Screen::MainMenu;
   bool wantsToQuit_ = false;
@@ -58,5 +63,10 @@ class App {
   bool soloIsParkour_ = false;
   int parkourLevel_ = 0;
 
-  std::unique_ptr<CompMatch> match_;  // Comp match in progress.
+  // Developer testing: the bot presses the keys instead of the player.
+  // Only reachable when the game was started with --bot.
+  bool developerMode_ = false;
+  AutoPlayer bot_;
+  bool botPlaying_ = false;
+  int botSpeed_ = 1;  // Game frames simulated per drawn frame.
 };

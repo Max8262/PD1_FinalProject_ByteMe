@@ -4,7 +4,6 @@
 // feeds it inputs and reads its state.
 #pragma once
 
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -23,7 +22,6 @@ struct GameRules {
   bool xpOrbs = true;           // VIP Points.
   bool corruptedBlocks = true;  // Blocks appear when the snake goes hungry.
   bool molting = true;          // The player can shed skin (M).
-  bool rewardChoice = false;    // Comp: rewards appear; eating one pauses for a choice.
   bool finiteCoins = false;     // Parkour: win by eating every coin.
   int coinsOnMap = 2;           // Kept topped up unless coins are finite.
   int goalScore = 1000000;      // Score needed to win. Freeplay: the Debt.
@@ -41,8 +39,7 @@ struct GameSetup {
 
 enum class GameStatus {
   Running,
-  AwaitingBet,           // Freeplay: the bet menu is open (a Jackpot Apple was eaten).
-  AwaitingRewardChoice,  // Comp: the player must decide what a reward becomes.
+  AwaitingBet,  // The bet menu is open (a Jackpot Apple was eaten).
   Won,
   Lost,
 };
@@ -58,11 +55,6 @@ class Game {
 
   // --- Simulation ---
   void update(float dt);  // Advances the game by `dt` seconds.
-
-  // --- Comp mode hooks (used by CompMatch) ---
-  void resumeAfterRewardChoice();
-  bool expandMap();  // Grows the map by one ring. False when the map is already at its maximum size.
-  void addScore(int points);
 
   // --- State for the UI and the bot ---
   const GameMap& map() const { return map_; }
@@ -108,7 +100,6 @@ class Game {
   bool spawnItem(ItemType type, bool expires, float lifetime);
   void spawnRandomBooster();
   void spawnPortalPair();
-  void removeUnlinkedPortals();
   void collectItem(int index);
   void collectCoin();
   void gainXp();
@@ -120,9 +111,6 @@ class Game {
   void updateSpawning(float dt);
   void updateHunger(float dt);
   void spawnCorruptedBlock();
-
-  // Map expansion
-  void replaceMap(const GameMap& newMap, const std::function<Vec2i(Vec2i)>& relocate);
 
   // Helpers
   void startMolt();
@@ -147,7 +135,6 @@ class Game {
   float elapsedSeconds_ = 0.0f;
   float moveTimer_ = 0.0f;
   float boosterTimer_ = 0.0f;
-  float rewardTimer_ = 0.0f;
   float jackpotTimer_ = 0.0f;  // Until the next Jackpot Apple appears.
   float betTimer_ = 0.0f;      // Time left to pick a bet.
   float xpTimer_ = 0.0f;

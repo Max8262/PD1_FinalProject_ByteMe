@@ -28,8 +28,6 @@ struct GameStats {
   int betsWon[kBetTierCount] = {};   // Indexed by BetTier.
   int betsLost[kBetTierCount] = {};
 
-  int mapExpansions = 0;       // Comp mode: a reward spent on a bigger map.
-
   DeathCause deathCause = DeathCause::None;
 
   // Adds another game's counters to these (the death cause is not summed).

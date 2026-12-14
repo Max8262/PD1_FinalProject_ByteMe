@@ -92,7 +92,6 @@ const char* itemHint(ItemType type) {
   switch (type) {
     case ItemType::Coin:           return "score + grow";
     case ItemType::XpOrb:          return "better bet odds";
-    case ItemType::Reward:         return "expand or gamble";
     case ItemType::JackpotApple:   return "place a bet";
     case ItemType::SpeedUp:        return "faster";
     case ItemType::SpeedDown:      return "slower";
@@ -109,7 +108,7 @@ const char* itemHint(ItemType type) {
 void drawLegend(const Game& game, TextColumn& column) {
   static const ItemType kAllTypes[] = {
       ItemType::Coin,          ItemType::JackpotApple,   ItemType::XpOrb,
-      ItemType::Reward,        ItemType::SpeedUp,        ItemType::SpeedDown,
+      ItemType::SpeedUp,        ItemType::SpeedDown,
       ItemType::ReverseControl, ItemType::HeadInversion, ItemType::Protection,
       ItemType::Portal,        ItemType::Magnet};
   const GameRules& rules = game.rules();
@@ -120,9 +119,8 @@ void drawLegend(const Game& game, TextColumn& column) {
   int shown = 0;
   for (ItemType type : kAllTypes) {
     const bool isBooster = type != ItemType::Coin && type != ItemType::XpOrb &&
-                           type != ItemType::Reward && type != ItemType::JackpotApple;
+                           type != ItemType::JackpotApple;
     if (type == ItemType::JackpotApple && !rules.casino) continue;
-    if (type == ItemType::Reward && !rules.rewardChoice) continue;
     if (type == ItemType::XpOrb && !rules.xpOrbs) continue;
     if (isBooster && !rules.boosters) continue;
 
@@ -195,38 +193,5 @@ void drawGameHud(const Game& game, Rectangle panel, const char* title) {
   // --- Controls, pinned to the bottom of the panel ---
   const int bottom = static_cast<int>(panel.y + panel.height) - kPadding - theme::kSmallSize;
   DrawText("WASD / arrows: move    P: pause    R: restart    Esc: menu", column.x(), bottom,
-           theme::kSmallSize, theme::kTextDim);
-}
-
-void drawCompHud(const CompMatch& match, Rectangle panel) {
-  drawPanel(panel);
-  TextColumn column(panel);
-  const Game& player = match.playerGame();
-  const Game& bot = match.botGame();
-  const int goal = player.rules().goalScore;
-
-  column.line("Comp Mode", theme::kHeadingSize, theme::kAccent);
-  column.line(TextFormat("First to %d points", goal), theme::kSmallSize, theme::kTextDim);
-  column.gap();
-
-  column.line(TextFormat("You: %d", player.score()), theme::kTextSize, theme::kGood);
-  column.bar(static_cast<float>(player.score()) / goal, theme::kGood);
-  column.line(TextFormat("Bot: %d", bot.score()), theme::kTextSize, theme::kBad);
-  column.bar(static_cast<float>(bot.score()) / goal, theme::kBad);
-  column.gap();
-
-  column.line(TextFormat("Jackpot: %d", match.jackpot()), theme::kHeadingSize, theme::kAccent);
-  column.gap();
-  drawLegend(player, column);
-  column.gap();
-
-  column.line("Eat a Reward, then:", theme::kSmallSize, theme::kTextDim);
-  column.line("  expand your half, or", theme::kSmallSize, theme::kTextDim);
-  column.line("  gamble for the jackpot.", theme::kSmallSize, theme::kTextDim);
-  column.line("Crashing loses the match.", theme::kSmallSize, theme::kTextDim);
-
-  const int bottom = static_cast<int>(panel.y + panel.height) - kPadding - 2 * theme::kSmallSize - 4;
-  DrawText("WASD / arrows: move", column.x(), bottom, theme::kSmallSize, theme::kTextDim);
-  DrawText("P: pause  R: restart  Esc: menu", column.x(), bottom + theme::kSmallSize + 4,
            theme::kSmallSize, theme::kTextDim);
 }

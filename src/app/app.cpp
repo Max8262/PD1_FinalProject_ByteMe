@@ -17,15 +17,15 @@ namespace {
 const Rectangle kSoloBoardArea = {20, 20, 680, 680};
 const Rectangle kSoloHudArea = {720, 20, 540, 680};
 
-const Rectangle kCompPlayerArea = {20, 60, 450, 450};
-const Rectangle kCompBotArea = {490, 60, 450, 450};
-const Rectangle kCompMessageArea = {20, 530, 920, 170};
-const Rectangle kCompHudArea = {960, 20, 300, 680};
 
 const int kDefaultMapSize = 20;
-const int kMinCompSize = 8;  // Smaller halves leave no room to play.
 const float kMaxFrameTime = 0.1f;
 const float kStartCountdown = 1.5f;  // Seconds of "Get ready" before a game moves.
+
+// --- Watching the bot ---
+const int kBotSpeedStep = 4;       // Tab cycles x1 -> x4 -> x16 -> x1.
+const int kMaxBotSpeed = 16;
+const float kBotBetDelay = 1.0f;   // How long the bot leaves the bet menu open.
 
 // Direction keys pressed this frame (WASD or arrows), in a fixed order.
 std::vector<Direction> pressedDirections() {
@@ -57,14 +57,31 @@ void App::frame() {
   // snake jump many cells at once.
   const float dt = std::min(GetFrameTime(), kMaxFrameTime);
 
+  if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
+
+  // Everything is laid out for a 1280 x 720 screen. To fill a bigger window,
+  // the whole picture is scaled up (keeping its shape) and centred, and the
+  // mouse position is converted back so buttons still line up.
+  const float scale = std::min(static_cast<float>(GetScreenWidth()) / kScreenWidth,
+                               static_cast<float>(GetScreenHeight()) / kScreenHeight);
+  const float offsetX = (GetScreenWidth() - kScreenWidth * scale) / 2.0f;
+  const float offsetY = (GetScreenHeight() - kScreenHeight * scale) / 2.0f;
+  SetMouseOffset(static_cast<int>(-offsetX), static_cast<int>(-offsetY));
+  SetMouseScale(1.0f / scale, 1.0f / scale);
+
+  Camera2D camera = {};
+  camera.offset = {offsetX, offsetY};
+  camera.zoom = scale;
+
   BeginDrawing();
   ClearBackground(theme::kBackground);
+  BeginMode2D(camera);
   switch (screen_) {
     case Screen::MainMenu:  runMainMenu(); break;
     case Screen::MapEditor: runMapEditor(); break;
     case Screen::Solo:      runSolo(dt); break;
-    case Screen::Comp:      runComp(dt); break;
   }
+  EndMode2D();
   EndDrawing();
 }
 
@@ -79,21 +96,19 @@ void App::startFreeplay() {
   screen_ = Screen::Solo;
 }
 
+void App::watchBot() {
+  developerMode_ = true;
+  startFreeplay();
+  botPlaying_ = true;
+  botSpeed_ = 1;
+}
+
 void App::startParkour(int level) {
   parkourLevel_ = level % parkourLevelCount();
   game_ = std::make_unique<Game>(makeParkourSetup(parkourLevel_));
   soloIsParkour_ = true;
   beginCountdown();
   screen_ = Screen::Solo;
-}
-
-void App::startComp() {
-  // The match uses the size of the player's map, cut along the diagonal.
-  const int width = std::max(kMinCompSize, customMap_.width());
-  const int height = std::max(kMinCompSize, customMap_.height());
-  match_ = std::make_unique<CompMatch>(width, height);
-  beginCountdown();
-  screen_ = Screen::Comp;
 }
 
 // Every new game starts unpaused with a short "Get ready" moment, so the
@@ -155,15 +170,15 @@ void App::runMainMenu() {
   const float buttonWidth = 320;
   const float buttonHeight = 52;
   const float buttonX = centerX - buttonWidth / 2;
-  float y = 250;
+  float y = 280;
   auto nextButton = [&](const char* label) {
     const bool clicked = drawButton({buttonX, y, buttonWidth, buttonHeight}, label);
     y += buttonHeight + 16;
     return clicked;
   };
 
+  botPlaying_ = false;  // A game started from the menu is played by the player.
   if (nextButton("Freeplay")) startFreeplay();
-  if (nextButton("Comp Mode  (vs Bot)")) startComp();
   if (nextButton("Parkour")) startParkour(0);
   if (nextButton("Map Maker")) {
     editor_ = MapEditor(customMap_);
@@ -212,6 +227,7 @@ void App::updateSolo(float dt) {
     restartSolo();
     return;
   }
+  updateBotKeys();
 
   const GameStatus status = game_->status();
   if (status == GameStatus::Won || status == GameStatus::Lost) {
@@ -224,6 +240,11 @@ void App::updateSolo(float dt) {
 
   if (IsKeyPressed(KEY_P)) paused_ = !paused_;
   if (paused_) return;
+
+  if (botPlaying_) {
+    updateSoloWithBot(dt);
+    return;
+  }
 
   // The bet menu: 1 / 2 / 3 pick a tier. The game counts down the time to
   // decide, so it still needs its update.
@@ -240,6 +261,45 @@ void App::updateSolo(float dt) {
   if (IsKeyPressed(KEY_M)) game_->triggerMolt();
   game_->update(dt);
 }
+
+// Developer testing only (the game must be started with --bot): B hands the
+// snake to the bot or takes it back, Tab changes how fast the bot's game runs.
+void App::updateBotKeys() {
+  if (!developerMode_) return;
+  if (IsKeyPressed(KEY_B)) botPlaying_ = !botPlaying_;
+  if (botPlaying_ && IsKeyPressed(KEY_TAB)) {
+    botSpeed_ = botSpeed_ >= kMaxBotSpeed ? 1 : botSpeed_ * kBotSpeedStep;
+  }
+}
+
+// The bot plays instead of the keyboard. At higher speeds the game simply
+// advances several frames for every frame that is drawn.
+void App::updateSoloWithBot(float dt) {
+  if (isCountingDown(dt)) return;
+
+  for (int i = 0; i < botSpeed_; i++) {
+    if (game_->status() == GameStatus::AwaitingBet) {
+      // At normal speed, leave the bet menu up for a moment so it can be read.
+      const float shownFor = config::kBetDecisionTime - game_->betTimeLeft();
+      if (botSpeed_ > 1 || shownFor >= kBotBetDelay) game_->placeBet(bot_.chooseBet());
+    } else {
+      bot_.playMoves(*game_);
+    }
+    game_->update(dt);
+    if (game_->status() == GameStatus::Won || game_->status() == GameStatus::Lost) break;
+  }
+}
+
+// A strip along the bottom of `area` saying that the bot is in control.
+void App::drawBotBanner(Rectangle area) const {
+  if (!botPlaying_) return;
+  const Rectangle strip = {area.x, area.y + area.height - 32, area.width, 32};
+  DrawRectangleRec(strip, Fade(BLACK, 0.75f));
+  drawTextCentered(TextFormat("BOT PLAYING  x%d      B: take over      Tab: speed", botSpeed_),
+                   static_cast<int>(area.x + area.width / 2), static_cast<int>(strip.y) + 8,
+                   theme::kSmallSize, theme::kAccent);
+}
+
 
 // The bet menu that opens when a Jackpot Apple is eaten (keys 1 / 2 / 3, or
 // click). The game is frozen while it is open.
@@ -288,6 +348,7 @@ void App::drawSolo() {
     title = TextFormat("Parkour %d: %s", parkourLevel_ + 1, parkourLevelName(parkourLevel_));
   }
   drawGameHud(*game_, kSoloHudArea, title);
+  drawBotBanner(kSoloBoardArea);
 
   switch (game_->status()) {
     case GameStatus::Won:
@@ -316,92 +377,3 @@ void App::drawSolo() {
   }
 }
 
-// ===========================================================================
-// Comp mode
-// ===========================================================================
-
-void App::runComp(float dt) {
-  updateComp(dt);
-  if (screen_ == Screen::Comp) drawComp();
-}
-
-void App::updateComp(float dt) {
-  if (IsKeyPressed(KEY_ESCAPE)) {
-    screen_ = Screen::MainMenu;
-    return;
-  }
-  if (IsKeyPressed(KEY_R)) {
-    startComp();
-    return;
-  }
-  if (match_->result() != CompResult::InProgress) return;
-
-  // The reward choice pauses the match until the player decides.
-  if (match_->playerMustChoose()) {
-    if (IsKeyPressed(KEY_ONE)) match_->choosePlayerReward(RewardChoice::ExpandMap);
-    if (IsKeyPressed(KEY_TWO)) match_->choosePlayerReward(RewardChoice::Jackpot);
-    return;
-  }
-
-  if (IsKeyPressed(KEY_P)) paused_ = !paused_;
-  if (paused_) return;
-
-  for (Direction direction : pressedDirections()) match_->steerPlayer(direction);
-  if (isCountingDown(dt)) return;
-  match_->update(dt);
-}
-
-void App::drawComp() {
-  // --- The two halves of the map, side by side ---
-  drawTextCentered("YOU", static_cast<int>(kCompPlayerArea.x + kCompPlayerArea.width / 2), 24,
-                   theme::kHeadingSize, theme::kGood);
-  drawTextCentered("BOT", static_cast<int>(kCompBotArea.x + kCompBotArea.width / 2), 24,
-                   theme::kHeadingSize, theme::kBad);
-  drawBoard(match_->playerGame(), kCompPlayerArea);
-  drawBoard(match_->botGame(), kCompBotArea);
-  drawCompHud(*match_, kCompHudArea);
-
-  // --- Message area: the reward choice, or the latest jackpot news ---
-  drawPanel(kCompMessageArea);
-  const float left = kCompMessageArea.x + 20;
-  const float top = kCompMessageArea.y + 16;
-
-  if (match_->playerMustChoose()) {
-    DrawText("You ate a reward! What do you do with it?", static_cast<int>(left),
-             static_cast<int>(top), theme::kTextSize, theme::kAccent);
-    // Buttons do the same as the 1 and 2 keys.
-    if (drawButton({left, top + 44, 420, 52}, "[1]  Expand my map")) {
-      match_->choosePlayerReward(RewardChoice::ExpandMap);
-    }
-    if (drawButton({left + 440, top + 44, 420, 52}, "[2]  Put it in the jackpot and gamble")) {
-      match_->choosePlayerReward(RewardChoice::Jackpot);
-    }
-  } else {
-    DrawText("Latest:", static_cast<int>(left), static_cast<int>(top), theme::kTextSize,
-             theme::kTextDim);
-    const char* news = match_->news().empty() ? "Nobody has eaten a reward yet."
-                                              : match_->news().c_str();
-    DrawText(news, static_cast<int>(left), static_cast<int>(top) + 36, theme::kHeadingSize,
-             theme::kText);
-  }
-
-  // --- End of match / pause ---
-  const Rectangle boards = {kCompPlayerArea.x, kCompPlayerArea.y,
-                            kCompBotArea.x + kCompBotArea.width - kCompPlayerArea.x,
-                            kCompPlayerArea.height};
-  switch (match_->result()) {
-    case CompResult::PlayerWon:
-      drawOverlay(boards, "YOU WIN!", theme::kGood, "R: rematch    Esc: menu");
-      break;
-    case CompResult::BotWon:
-      drawOverlay(boards, "THE BOT WINS", theme::kBad, "R: rematch    Esc: menu");
-      break;
-    case CompResult::InProgress:
-      if (paused_) {
-        drawOverlay(boards, "PAUSED", theme::kText, "P: continue");
-      } else if (startCountdown_ > 0.0f) {
-        drawOverlay(boards, "GET READY", theme::kAccent, "Pick your first turn");
-      }
-      break;
-  }
-}

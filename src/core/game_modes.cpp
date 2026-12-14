@@ -73,22 +73,6 @@ GameSetup makeFreeplaySetup(const GameMap& map) {
   return setup;
 }
 
-GameSetup makeCompSetup(int width, int height, bool upperLeft, bool isBot) {
-  GameSetup setup;
-  setup.map = GameMap::diagonalHalf(width, height, upperLeft);
-
-  GameRules& rules = setup.rules;
-  rules.casino = false;
-  rules.boosters = false;
-  rules.xpOrbs = false;
-  rules.corruptedBlocks = false;
-  rules.molting = false;
-  rules.rewardChoice = true;
-  rules.goalScore = 15;
-  rules.moveInterval = isBot ? 0.19f : 0.15f;
-  return setup;
-}
-
 int parkourLevelCount() {
   return static_cast<int>(parkourLevels().size());
 }

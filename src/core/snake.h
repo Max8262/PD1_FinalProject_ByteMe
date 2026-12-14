@@ -4,7 +4,6 @@
 #pragma once
 
 #include <deque>
-#include <functional>
 
 #include "core/grid_types.h"
 
@@ -53,9 +52,6 @@ class Snake {
 
   bool occupies(Vec2i cell) const;
   bool headHitsBody() const;
-
-  // Moves every segment through `relocate` (map expansion).
-  void mapPositions(const std::function<Vec2i(Vec2i)>& relocate);
 
  private:
   static constexpr int kMaxQueuedTurns = 2;

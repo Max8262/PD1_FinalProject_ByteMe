@@ -29,10 +29,6 @@ class GameMap {
   // Builds one of the preset shapes inside a width x height bounding box.
   static GameMap fromShape(MapShape shape, int width, int height);
 
-  // Builds one triangular half of a width x height grid cut along the
-  // diagonal (Comp mode, PRD 4.1). Only whole cells are kept.
-  static GameMap diagonalHalf(int width, int height, bool upperLeft);
-
   int width() const { return width_; }
   int height() const { return height_; }
   Vec2i center() const { return {width_ / 2, height_ / 2}; }
@@ -54,11 +50,6 @@ class GameMap {
   // so nothing worth fetching may be placed there. One entry per cell, row
   // by row (index = y * width + x).
   std::vector<bool> deadEndCells() const;
-
-  // Grows the floor by one cell in every direction. The result is two cells
-  // wider and taller, and every old cell moves by (+1, +1). Used when a Comp
-  // player spends a reward on a bigger map (PRD 4.1).
-  GameMap expanded() const;
 
   bool operator==(const GameMap& other) const;
 

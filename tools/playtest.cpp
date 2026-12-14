@@ -22,8 +22,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/bot.h"
-#include "core/comp_match.h"
+#include "core/auto_player.h"
 #include "core/game.h"
 #include "core/game_config.h"
 #include "core/game_modes.h"
@@ -35,60 +34,6 @@ const float kFrameTime = 1.0f / 60.0f;
 const float kTimeLimit = 600.0f;           // Simulated seconds before a game is cut off.
 const float kFreeplayTimeLimit = 3600.0f;  // Clearing the Debt takes much longer.
 const int kMaxReportedProblems = 15;
-
-// ===========================================================================
-// The playtest bot
-// ===========================================================================
-
-// Plays like an eager human tester: grabs every item it can reach, sheds
-// skin now and then, places a mix of bets, and (as a "daredevil") crashes on
-// purpose while protected to check that the safety nets work.
-class PlaytestBot {
- public:
-  explicit PlaytestBot(bool daredevil) : daredevil_(daredevil) {
-    options_.seekAllItems = true;
-    options_.avoidDeadEnds = true;
-  }
-
-  // The direction key the bot presses this frame, if any.
-  bool chooseKey(const Game& game, Direction& outKey) const {
-    if (game.snake().hasQueuedTurn()) return false;  // Last key not used yet.
-    if (daredevil_ && isCrashSafe(game)) return false;  // Let it hit something.
-
-    outKey = chooseBotDirection(game, options_);
-    // With reversed controls a player has to press the opposite key.
-    if (game.effects().active(EffectType::ReverseControl)) outKey = opposite(outKey);
-    return true;
-  }
-
-  // One frame of playing a Freeplay or Parkour game.
-  void play(Game& game) const {
-    // The bet menu: the mix of bets the design doc assumes
-    // (60% Safe, 30% High Roller, 10% All-In).
-    if (game.status() == GameStatus::AwaitingBet) {
-      const int roll = randomInt(1, 100);
-      game.placeBet(roll <= 60 ? BetTier::Safe : roll <= 90 ? BetTier::HighRoller : BetTier::AllIn);
-      return;
-    }
-
-    Direction key;
-    if (chooseKey(game, key)) game.steer(key);
-
-    // Shed Skin is pressed at random moments.
-    if (randomChance(0.01f)) game.triggerMolt();
-  }
-
- private:
-  // True while a crash cannot end the game (with a second to spare).
-  static bool isCrashSafe(const Game& game) {
-    const EffectTimers& effects = game.effects();
-    return effects.remaining(EffectType::Protection) > 1.0f ||
-           effects.remaining(EffectType::Invincible) > 1.0f;
-  }
-
-  BotOptions options_;
-  bool daredevil_;
-};
 
 // ===========================================================================
 // Rule checks
@@ -199,7 +144,7 @@ Game playSolo(const GameSetup& setup, unsigned int seed, const std::string& wher
               float timeLimit, Report& report) {
   seedRandom(seed);
   Game game(setup);
-  const PlaytestBot bot(seed % 2 == 1);  // Every second game is a daredevil.
+  const AutoPlayer bot(seed % 2 == 1);  // Every second game is a daredevil.
   bool reported = false;
 
   while (isStillPlaying(game) && game.elapsedSeconds() < timeLimit) {
@@ -329,70 +274,6 @@ void playHandsOff(int gamesPerSetup, unsigned int& seed, Report& report) {
   }
 }
 
-// Comp mode: the playtest bot takes the player's seat against the real bot.
-void playComp(int gamesPerSetup, unsigned int& seed, Report& report) {
-  const int sizes[] = {8, 12, 16, 20};
-  const PlaytestBot bot(false);
-
-  std::printf("\nCOMP MODE  (playtest bot in the player's seat)\n");
-  std::printf("  %-10s %5s %11s %8s %8s %10s\n", "map", "games", "player wins", "bot wins",
-              "timeouts", "avg time");
-
-  for (int size : sizes) {
-    int playerWins = 0;
-    int botWins = 0;
-    int timeouts = 0;
-    float seconds = 0.0f;
-
-    for (int i = 0; i < gamesPerSetup; i++) {
-      const unsigned int gameSeed = seed++;
-      const std::string where = "Comp " + std::to_string(size) + "x" + std::to_string(size);
-      seedRandom(gameSeed);
-      CompMatch match(size, size);
-      float elapsed = 0.0f;
-      bool reported = false;
-
-      while (match.result() == CompResult::InProgress && elapsed < kTimeLimit) {
-        if (match.playerMustChoose()) {
-          const bool expand = randomChance(0.5f);
-          match.choosePlayerReward(expand ? RewardChoice::ExpandMap : RewardChoice::Jackpot);
-          report.extras[expand ? "Comp: player expanded the map"
-                               : "Comp: player gambled for the jackpot"]++;
-        }
-        Direction key;
-        if (bot.chooseKey(match.playerGame(), key)) match.steerPlayer(key);
-        match.update(kFrameTime);
-        elapsed += kFrameTime;
-
-        std::string broken = findBrokenRule(match.playerGame());
-        if (broken.empty()) broken = findBrokenRule(match.botGame());
-        if (!broken.empty() && !reported) {
-          report.addProblem(where, gameSeed, broken);
-          reported = true;
-        }
-      }
-
-      seconds += elapsed;
-      report.addGame(match.playerGame());
-      report.addGame(match.botGame());
-      report.extras["Comp: jackpot won"] += match.jackpotsWon();
-      report.extras["Comp: jackpot missed"] += match.jackpotsMissed();
-      if (match.result() == CompResult::PlayerWon) {
-        playerWins++;
-        report.extras["Comp: player won"]++;
-      } else if (match.result() == CompResult::BotWon) {
-        botWins++;
-        report.extras["Comp: bot won"]++;
-      } else {
-        timeouts++;
-      }
-    }
-    std::printf("  %-10s %5d %11d %8d %8d %9.1fs\n",
-                (std::to_string(size) + "x" + std::to_string(size)).c_str(), gamesPerSetup,
-                playerWins, botWins, timeouts, seconds / gamesPerSetup);
-  }
-}
-
 // ===========================================================================
 // The coverage checklist
 // ===========================================================================
@@ -429,7 +310,6 @@ int printCoverage(const Report& report) {
     check(tier + " won", totals.betsWon[i]);
     check(tier + " lost (Bad Beat)", totals.betsLost[i]);
   }
-  check("Comp: map expanded", totals.mapExpansions);
 
   const char* deathCauses[] = {
       deathCauseName(DeathCause::OffMap), deathCauseName(DeathCause::Wall),
@@ -441,13 +321,7 @@ int printCoverage(const Report& report) {
 
   // Mode results. Listed by name so a result that never happened still shows.
   std::vector<std::string> modeResults = {
-      "Freeplay: Debt cleared",
-      "Comp: player won",
-      "Comp: bot won",
-      "Comp: player expanded the map",
-      "Comp: player gambled for the jackpot",
-      "Comp: jackpot won",
-      "Comp: jackpot missed"};
+      "Freeplay: Debt cleared"};
   for (int level = 0; level < parkourLevelCount(); level++) {
     modeResults.push_back(std::string("Parkour won: ") + parkourLevelName(level));
   }
@@ -472,7 +346,6 @@ int main(int argc, char** argv) {
   playFreeplay(gamesPerSetup, seed, report);
   playParkour(gamesPerSetup, seed, report);
   playHandsOff(gamesPerSetup, seed, report);
-  playComp(gamesPerSetup, seed, report);
 
   const int missing = printCoverage(report);
 

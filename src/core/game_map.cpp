@@ -51,22 +51,6 @@ GameMap GameMap::fromShape(MapShape shape, int width, int height) {
   return map;
 }
 
-GameMap GameMap::diagonalHalf(int width, int height, bool upperLeft) {
-  GameMap map(width, height, Cell::Void);
-  // The diagonal runs from the top-right corner to the bottom-left corner.
-  // A cell centre is above it when (x+0.5)/width + (y+0.5)/height < 1.
-  // Multiplying by 2*width*height keeps the comparison in whole numbers.
-  const int diagonal = 2 * width * height;
-  for (int y = 0; y < height; y++) {
-    for (int x = 0; x < width; x++) {
-      const int side = (2 * x + 1) * height + (2 * y + 1) * width;
-      const bool inHalf = upperLeft ? side < diagonal : side > diagonal;
-      if (inHalf) map.set({x, y}, Cell::Floor);
-    }
-  }
-  return map;
-}
-
 bool GameMap::inBounds(Vec2i cell) const {
   return cell.x >= 0 && cell.x < width_ && cell.y >= 0 && cell.y < height_;
 }
@@ -160,29 +144,6 @@ std::vector<bool> GameMap::deadEndCells() const {
     }
   }
   return deadEnd;
-}
-
-GameMap GameMap::expanded() const {
-  GameMap result(width_ + 2, height_ + 2, Cell::Void);
-  for (int y = 0; y < result.height(); y++) {
-    for (int x = 0; x < result.width(); x++) {
-      // (x, y) in the result corresponds to (x-1, y-1) in this map.
-      const Vec2i source = {x - 1, y - 1};
-      if (at(source) != Cell::Void) {
-        result.set({x, y}, at(source));
-        continue;
-      }
-      // An empty cell becomes floor when it touches floor (corners included).
-      bool touchesFloor = false;
-      for (int dy = -1; dy <= 1; dy++) {
-        for (int dx = -1; dx <= 1; dx++) {
-          if (isWalkable({source.x + dx, source.y + dy})) touchesFloor = true;
-        }
-      }
-      if (touchesFloor) result.set({x, y}, Cell::Floor);
-    }
-  }
-  return result;
 }
 
 bool GameMap::operator==(const GameMap& other) const {

@@ -34,7 +34,6 @@ Game::Game(const GameSetup& setup) : map_(setup.map), rules_(setup.rules) {
   }
 
   boosterTimer_ = config::kBoosterSpawnInterval;
-  rewardTimer_ = config::kRewardSpawnInterval;
   xpTimer_ = config::kXpSpawnInterval;
   jackpotTimer_ = static_cast<float>(
       randomInt(config::kJackpotMinDelay, config::kJackpotMaxDelay));
@@ -206,20 +205,6 @@ void Game::checkWinCondition() {
 }
 
 // ===========================================================================
-// Comp mode hooks
-// ===========================================================================
-
-void Game::resumeAfterRewardChoice() {
-  if (status_ == GameStatus::AwaitingRewardChoice) status_ = GameStatus::Running;
-  checkWinCondition();
-}
-
-void Game::addScore(int points) {
-  score_ += points;
-  checkWinCondition();
-}
-
-// ===========================================================================
 // Items
 // ===========================================================================
 
@@ -313,21 +298,6 @@ void Game::spawnPortalPair() {
   nextPortalLinkId_++;
 }
 
-// A portal whose partner disappeared (for example when the map changed
-// shape) leads nowhere, so it is removed too.
-void Game::removeUnlinkedPortals() {
-  const std::vector<Item> snapshot = items_;
-  auto isUnlinked = [&snapshot](const Item& item) {
-    if (item.type != ItemType::Portal) return false;
-    int partners = 0;
-    for (const Item& other : snapshot) {
-      if (other.type == ItemType::Portal && other.linkId == item.linkId) partners++;
-    }
-    return partners < 2;
-  };
-  items_.erase(std::remove_if(items_.begin(), items_.end(), isUnlinked), items_.end());
-}
-
 void Game::collectItem(int index) {
   const Item item = items_[index];
   items_.erase(items_.begin() + index);
@@ -345,10 +315,6 @@ void Game::collectItem(int index) {
       hungerTimer_ = 0.0f;
       betTimer_ = config::kBetDecisionTime;
       status_ = GameStatus::AwaitingBet;
-      break;
-    case ItemType::Reward:
-      // Comp mode: the match asks the player what the reward becomes.
-      status_ = GameStatus::AwaitingRewardChoice;
       break;
     case ItemType::SpeedUp:
       effects_.clear(EffectType::SpeedDown);
@@ -459,20 +425,9 @@ void Game::updateSpawning(float dt) {
     if (boosterTimer_ <= 0.0f) {
       boosterTimer_ = config::kBoosterSpawnInterval;
       const int notBoosters = countItems(ItemType::Coin) + countItems(ItemType::XpOrb) +
-                              countItems(ItemType::Reward) + countItems(ItemType::JackpotApple);
+                              countItems(ItemType::JackpotApple);
       const int boosters = static_cast<int>(items_.size()) - notBoosters;
       if (boosters < config::kMaxBoosters) spawnRandomBooster();
-    }
-  }
-
-  // Rewards only exist in Comp mode, where eating one leads to a choice.
-  if (rules_.rewardChoice) {
-    rewardTimer_ -= dt;
-    if (rewardTimer_ <= 0.0f) {
-      rewardTimer_ = config::kRewardSpawnInterval;
-      if (countItems(ItemType::Reward) < config::kMaxRewards) {
-        spawnItem(ItemType::Reward, true, config::kRewardLifetime);
-      }
     }
   }
 
@@ -536,32 +491,6 @@ void Game::spawnCorruptedBlock() {
     }
     map_.set(cell, Cell::Floor);
   }
-}
-
-// ===========================================================================
-// Map expansion (Comp mode)
-// ===========================================================================
-
-bool Game::expandMap() {
-  if (map_.width() + 2 > GameMap::kMaxSize || map_.height() + 2 > GameMap::kMaxSize) {
-    return false;
-  }
-  replaceMap(map_.expanded(), [](Vec2i cell) { return cell + Vec2i{1, 1}; });
-  stats_.mapExpansions++;
-  return true;
-}
-
-// Installs a new map. `relocate` says where each old cell ends up, so the
-// snake and the items move together with the ground they are on.
-void Game::replaceMap(const GameMap& newMap, const std::function<Vec2i(Vec2i)>& relocate) {
-  snake_.mapPositions(relocate);
-  for (Item& item : items_) item.position = relocate(item.position);
-  map_ = newMap;
-
-  // Items that are no longer on floor fall off the map.
-  auto isOffMap = [this](const Item& item) { return !map_.isWalkable(item.position); };
-  items_.erase(std::remove_if(items_.begin(), items_.end(), isOffMap), items_.end());
-  removeUnlinkedPortals();
 }
 
 // ===========================================================================

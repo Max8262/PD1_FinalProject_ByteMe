@@ -7,7 +7,6 @@
 enum class ItemType {
   Coin,            // A Snake Dollar: the basic food, score + growth.
   XpOrb,           // A VIP Point; levelling up improves the betting odds.
-  Reward,          // Comp mode only: expand your map or gamble it (PRD 4.1).
   JackpotApple,    // Freeplay: eating one opens the bet menu.
   SpeedUp,         // PRD 2.1
   SpeedDown,       // PRD 2.1

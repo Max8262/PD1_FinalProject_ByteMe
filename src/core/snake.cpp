@@ -75,7 +75,3 @@ bool Snake::occupies(Vec2i cell) const {
 bool Snake::headHitsBody() const {
   return std::find(body_.begin() + 1, body_.end(), head()) != body_.end();
 }
-
-void Snake::mapPositions(const std::function<Vec2i(Vec2i)>& relocate) {
-  for (Vec2i& segment : body_) segment = relocate(segment);
-}

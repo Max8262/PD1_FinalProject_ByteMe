@@ -12,9 +12,6 @@ constexpr int kMinSnakeLength = 2;  // Shrinking never goes below this.
 constexpr float kBoosterSpawnInterval = 4.0f;
 constexpr float kBoosterLifetime = 12.0f;
 constexpr int kMaxBoosters = 4;
-constexpr float kRewardSpawnInterval = 6.0f;  // Comp mode rewards.
-constexpr float kRewardLifetime = 15.0f;
-constexpr int kMaxRewards = 2;
 constexpr float kXpSpawnInterval = 9.0f;
 constexpr float kXpLifetime = 12.0f;
 constexpr int kXpPerLevel = 3;
@@ -56,10 +53,6 @@ constexpr int kJackpotMinDelay = 12;      // Wait after one is eaten before the
 constexpr int kJackpotMaxDelay = 36;      // next appears (about one bet per 30 s).
 constexpr float kBetDecisionTime = 3.0f;  // No pick in time = Safe Bet.
 constexpr int kAllInStakeDivisor = 3;     // All-In stakes a third of the length.
-
-// --- Comp mode ---
-constexpr int kRewardStake = 3;  // Points a reward adds to the jackpot.
-constexpr float kJackpotWinChance = 0.3f;
 
 // --- Messages ---
 constexpr float kAnnouncementDuration = 2.5f;
