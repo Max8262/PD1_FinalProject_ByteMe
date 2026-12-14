@@ -1,8 +1,10 @@
 // game.h
 // One running game: a map, a snake, the items on the map and all the rules
-// that connect them. This class has no drawing or keyboard code; the UI
-// feeds it inputs and reads its state.
-#pragma once
+// that connect them. This class has no drawing or keyboard code. The app
+// (src/app) tells it what the player pressed and reads back what to draw.
+//
+// The rules themselves are in game.cpp.
+#pragma once  // Makes sure this file is only included once per source file.
 
 #include <string>
 #include <vector>
@@ -14,16 +16,15 @@
 #include "core/item.h"
 #include "core/snake.h"
 
-// Switches that turn features on or off. Each game mode is just a different
-// set of rules (see game_modes.h). The defaults describe Freeplay.
+// Switches that turn features on or off. A game mode is just a set of these
+// (see game_modes.h). The values written here are the ones Freeplay uses.
 struct GameRules {
-  bool casino = true;           // Snake Dollars, the Debt and Jackpot Apple bets.
+  bool casino = true;           // The Debt, rounds, the roulette wheel and the slot machine.
   bool boosters = true;         // Speed, reverse, inversion, protection, portal, magnet.
-  bool xpOrbs = true;           // VIP Points.
-  bool corruptedBlocks = true;  // Blocks appear when the snake goes hungry.
-  bool molting = true;          // The player can shed skin (M).
+  bool xpOrbs = false;          // VIP Points. Switched off for now.
   bool finiteCoins = false;     // Parkour: win by eating every coin.
-  int coinsOnMap = 2;           // Kept topped up unless coins are finite.
+  int coinsOnMap = 2;           // Snake Dollars on the map when a Freeplay game starts.
+  int applesOnMap = 3;          // Apples kept on the map. 0 = this mode has no apples.
   int goalScore = 1000000;      // Score needed to win. Freeplay: the Debt.
   float moveInterval = 0.20f;   // Seconds between steps at normal speed.
 };
@@ -32,31 +33,43 @@ struct GameRules {
 struct GameSetup {
   GameMap map;
   GameRules rules;
-  bool hasFixedStart = false;     // Otherwise the snake starts near the centre.
-  Vec2i start;
+  bool hasFixedStart = false;     // If false, the snake starts near the centre.
+  Vec2i start;                    // Only used when hasFixedStart is true.
   std::vector<Vec2i> fixedCoins;  // Coins placed by a level instead of randomly.
 };
 
+// What state the game is in.
 enum class GameStatus {
   Running,
-  AwaitingBet,  // The bet menu is open (a Jackpot Apple was eaten).
+  AwaitingRoundChoice,  // 20 apples eaten: Keep the round's money or bet it on the wheel.
+  AwaitingSlotChoice,   // A Jackpot Apple was eaten: pick what the slot machine raises.
   Won,
   Lost,
 };
 
 class Game {
  public:
+  // Starts a new game. "explicit" stops C++ from quietly turning a
+  // GameSetup into a Game where one was not asked for.
   explicit Game(const GameSetup& setup);
 
-  // --- Player input ---
-  void steer(Direction pressed);  // Honours the Reverse Control effect.
-  bool triggerMolt();             // Shed Skin. False if on cooldown / disabled.
-  void placeBet(BetTier tier);    // Answers the bet menu. Ignored when it is not open.
+  // --- What the player can do ---
+  void steer(Direction pressed);  // A direction key. Flipped by Crooked Dealer.
 
-  // --- Simulation ---
-  void update(float dt);  // Advances the game by `dt` seconds.
+  // Answers the round-end screen and returns what happened, so the screen
+  // can show the wheel. Only works while status() is AwaitingRoundChoice.
+  RoundResult chooseRound(RoundChoice choice);
 
-  // --- State for the UI and the bot ---
+  // Answers the slot machine screen and returns what the reels showed.
+  // Only works while status() is AwaitingSlotChoice.
+  SlotResult spinSlot(SlotTarget target);
+
+  // --- Running the game ---
+  void update(float dt);  // Advances the game by `dt` seconds. Call every frame.
+
+  // --- What the screen (and the test bot) can read ---
+  // These return the game's own data without copying it ("const ...&") and
+  // promise not to change the game (the "const" after the brackets).
   const GameMap& map() const { return map_; }
   const Snake& snake() const { return snake_; }
   const std::vector<Item>& items() const { return items_; }
@@ -64,83 +77,87 @@ class Game {
   const GameRules& rules() const { return rules_; }
   GameStatus status() const { return status_; }
 
-  int score() const { return score_; }
-  int level() const { return level_; }
-  int xp() const { return xp_; }
-  int coinValue() const;  // Points the next coin is worth.
+  int score() const { return score_; }  // Freeplay: Snake Dollars banked so far.
+  int coinValue() const;                // What the next coin is worth.
   int coinsLeft() const { return countItems(ItemType::Coin); }
   float elapsedSeconds() const { return elapsedSeconds_; }
-  float hungerFraction() const;  // 0 = just ate, 1 = a block is about to spawn.
-  float moltCooldown() const { return moltCooldown_; }
 
-  // --- Betting (Freeplay) ---
-  int coinRung() const { return coinRung_; }  // 0..5 on the Coin Value ladder.
-  float betTimeLeft() const { return betTimer_; }
-  float betWinChance(BetTier tier) const { return ::betWinChance(tier, level_); }
-  int allInStake() const;  // Segments an All-In loses on a Bad Beat.
+  // --- Rounds and gambling (Freeplay) ---
+  int roundMoney() const { return roundMoney_; }        // Collected this round, not banked yet.
+  int roundNumber() const { return roundNumber_; }          // 1 for the first round.
+  int applesThisRound() const { return applesThisRound_; }  // The round ends at 20.
+  float roundCoinValue() const { return roundCoinValue_; }          // This round's multiplier.
+  float nextRoundCoinValue() const { return nextRoundCoinValue_; }  // Won on the slot machine.
+  // The chance (0..100) that a new Snake Dollar appears each second.
+  int percentage() const { return percentage_; }
 
-  // Counters for the playtest bot; see game_stats.h.
+  // Counters used by the developer playtest tool; see game_stats.h.
   const GameStats& stats() const { return stats_; }
 
+  // The short message shown at the top of the board.
   bool hasAnnouncement() const;
   const std::string& announcement() const { return announcement_; }
 
  private:
-  // One grid step of the snake, including collisions and pickups.
-  void step();
+  // Everything below can only be used by the Game class itself.
+
+  // --- Moving and crashing ---
+  void step();  // One cell of movement, with collisions and pickups.
   float currentMoveInterval() const;
   void handleFatalCollision(DeathCause cause);
   void respawnAtCenter();
   void checkWinCondition();
 
-  // Items
+  // --- Items ---
   int findItemAt(Vec2i cell) const;
   int countItems(ItemType type) const;
   std::vector<Vec2i> freeCells() const;
   bool spawnItem(ItemType type, bool expires, float lifetime);
   void spawnRandomBooster();
   void spawnPortalPair();
+  void addPortal(Vec2i position, int linkId);
   void collectItem(int index);
   void collectCoin();
-  void gainXp();
+  void gainVipPoint();
+  void eatApple();
   void usePortal(int linkId);
   void attractNearbyFood();
 
-  // Per-frame systems
+  // --- Timed systems, run every frame ---
   void updateItemLifetimes(float dt);
   void updateSpawning(float dt);
-  void updateHunger(float dt);
-  void spawnCorruptedBlock();
 
-  // Helpers
-  void startMolt();
+  // --- Helpers ---
   Vec2i findSpawnCell() const;
   Direction pickOpenDirection(Vec2i from) const;
   void announce(const std::string& text);
 
+  // --- The game's data. Names ending in "_" belong to the object. ---
   GameMap map_;
   GameRules rules_;
   Snake snake_;
-  std::vector<Item> items_;
-  EffectTimers effects_;
+  std::vector<Item> items_;  // Everything lying on the map.
+  EffectTimers effects_;     // Which timed effects are running.
   GameStatus status_ = GameStatus::Running;
   GameStats stats_;
 
   int score_ = 0;
-  int level_ = 1;
-  int xp_ = 0;
-  int coinRung_ = 0;  // Position on the Coin Value ladder; moved by bets.
-  int nextPortalLinkId_ = 1;
+  int roundMoney_ = 0;        // Snake Dollars collected this round, not banked yet.
+  int roundNumber_ = 1;       // Which round is being played, counted from 1.
+  int applesThisRound_ = 0;   // Apples eaten this round; the round ends at 20.
+  float roundCoinValue_ = 1.0f;      // Multiplies every coin of this round.
+  float nextRoundCoinValue_ = 1.0f;  // Set by the slot machine for the coming round.
+  int percentage_ = 0;        // Chance (0..100) that a Snake Dollar appears each second.
+  int applesTowardJackpot_ = 0;  // Normal apples eaten since the last Jackpot Apple.
+  int nextPortalLinkId_ = 1;  // Id for the next pair of Back Doors.
 
-  float elapsedSeconds_ = 0.0f;
-  float moveTimer_ = 0.0f;
-  float boosterTimer_ = 0.0f;
-  float jackpotTimer_ = 0.0f;  // Until the next Jackpot Apple appears.
-  float betTimer_ = 0.0f;      // Time left to pick a bet.
-  float xpTimer_ = 0.0f;
-  float hungerTimer_ = 0.0f;
-  float moltCooldown_ = 0.0f;
+  // Timers, in seconds.
+  float elapsedSeconds_ = 0.0f;  // How long the game has been running.
+  float moveTimer_ = 0.0f;       // Time collected towards the snake's next step.
+  float boosterTimer_ = 0.0f;    // Until the next booster appears.
+  float xpTimer_ = 0.0f;         // Until the next VIP Point appears.
+  float coinTimer_ = 0.0f;       // Until the next roll for a new Snake Dollar.
 
   std::string announcement_;
-  float announcementAge_ = 0.0f;
+  float announcementAge_ = 0.0f;  // How long the message has been showing.
 };

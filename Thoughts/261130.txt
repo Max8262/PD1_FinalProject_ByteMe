@@ -46,12 +46,6 @@ Booster System
     that depends on the snakes' length. This creates a good or bad situation for the user as the 
     portals could save/put the snake in awkward situations.
     """
-    -Corrupted blocks
-    """
-    Corrupted blocks would be generated once A food has to be eaten for a set period of time,
-     this corrupted block would have the same properties as a wall, This urges the user to
-    consume the blocks as quickly as possible.
-    """
     -Magnets
     """
     Magnets would randomly appear on the map just like how A magnet would act, food with a

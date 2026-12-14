@@ -9,13 +9,14 @@ HOW TO USE THIS TEMPLATE:
   4. Everything in this file MUST be written in English.
 -->
 
-Eat, grow, don't byte yourself.
+Go ALL IN!
 
 ## Team
 
 | Student ID | Contribution (parts worked on) |
 | --- | --- |
-| F74156144 | <Programming, Sound, Art> |
+| F74156144 | <Programming, PRD writing, > |
+| F74151649 | <Programming, Sound, Betting System Design> |
 
 
 ## Links
@@ -65,8 +66,9 @@ elsewhere, pass the folder that holds `raylib.h` and `libraylib.a`:
 ## Controls
 
 - **Move:** W / A / S / D or the arrow keys  (up / left / down / right)
-- **M:** shed skin: drop a third of your length and smash Bouncers, but see less for a while (Freeplay)
-- **1 / 2 / 3:** Safe Bet / High Roller / All-In after eating a Jackpot Apple (Freeplay)
+- **1 / 2 / 3 / 4:** Keep / Red / Black / Green 0 on the roulette wheel when a round ends after 20 apples (Freeplay)
+- **1 / 2:** spin the slot machine for coin value / coin spawn chance after eating a Jackpot Apple (Freeplay)
+- **Space or Enter:** skip the wheel or slot machine animation
 - **P:** pause  ·  **R:** restart  ·  **Esc:** back to the menu
 - **N:** next course after winning a Parkour course
 - **F11:** borderless full screen. The window can also be resized; the game scales to fit.

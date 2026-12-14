@@ -15,7 +15,7 @@ All-In Anaconda is a classic snake game where the player eats Snake Dollars for 
 3. A win moves Coin Value up the ladder, and a Bad Beat moves it down.
 4. Reach 1,000,000 Snake Dollars to clear the Debt and win.
 
-**Fail state.** Standard snake rules apply. Hitting a wall, a Bouncer or your own body ends the run unless a Tarnished Chip or Ace in the Coil is active.
+**Fail state.** Standard snake rules apply. Hitting a wall or your own body ends the run unless a Tarnished Chip or Ace in the Coil is active.
 
 **Game name key**
 
@@ -137,10 +137,9 @@ Boosters are orbs and objects that spawn on the map to add surprise. Types below
 | Double Cross | Head Inversion (Percocet) | Neutral | Head and tail swap. The new head faces opposite the old tail's direction. Can end the run if it points into the body. |
 | Tarnished Chip | Protection | Positive | Protective layer for a set time. On hitting a wall or its own body, the snake respawns at the map center with 3 seconds of immortality and keeps all progress. |
 | Back Door | Portal | Neutral | Spawns as a pair of icons separated by a minimum Manhattan distance that scales with snake length. Can save the snake or trap it. |
-| Bouncers | Fentanyl | Negative | Spawn randomly and act as walls. Pushes the player to grab coins quickly. |
 | Chip Magnet | Magnets | Positive | Spawns randomly. Food within a set Manhattan distance of any snake segment is pulled in and absorbed. |
 
-The real drug names (Fentanyl, Percocet) are replaced by story names, which avoids store-rating and platform issues.
+The real drug name (Percocet) is replaced by a story name, which avoids store-rating and platform issues.
 
 Jackpot Apples, Snake Dollars and VIP Points are defined in section 3.
 
@@ -175,14 +174,6 @@ A short invincible state in which touching the snake's own body does not cause d
 **All-In (High-Risk Sacrifice, 高風險犧牲)**
 
 Defined in section 3 as the highest-risk bet tier.
-
-**Shed Skin and Blind Bet (Molting and Cloudy-Eye Period, 脫皮及濁眼期)**
-
-| Phase | Name | Description |
-| --- | --- | --- |
-| Molt (脫皮) | Shed Skin | The player can trigger it, or it can be triggered on them. |
-| Cloudy-eye (濁眼期) | Blind Bet | After molting, the player sees only the map around the snake's head. Duration is positively correlated with level and score. |
-| Molt benefit | Fresh Skin | Short-term immunity to mines (地雷), or a better reward from the next apple. |
 
 ## 7. Game modes
 
@@ -221,8 +212,6 @@ A mode where players practice their movement skills. No spec beyond this line ye
 - [ ] **Bet menu.** Does time slow for 3 seconds with Safe Bet as the default, or does the game pause?
 - [ ] **All-In stake.** How much length is staked, and what jackpot bonus does a win pay? Neither is in the balance model.
 - [ ] **Outcome pools vs. bets.** Do the Casino Floor outcome pools (Small Win, Big Win, Bad Beat effects) apply on top of ladder moves, or replace them?
-- [ ] **Mines (地雷).** The molt benefit mentions mines, but no mine object exists. Does it mean Bouncers?
-- [ ] **Corrupted Blocks.** The source sentence was garbled. Current reading: Debt Blocks spawn when food is not eaten within a set time. Please confirm.
 - [ ] **Double Cross scope.** Head Inversion was marked "under consideration". Is it in v1?
 - [ ] **After death.** Does a lost run keep any score, or restart from 0?
 - [ ] **The Dirt.** No spec beyond a one-line description.

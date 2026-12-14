@@ -1,11 +1,16 @@
 // random.h
-// Thin wrappers around rand() so the rest of the code never touches it directly.
+// Thin wrappers around rand() so the rest of the code never touches it
+// directly. The game uses them to place items, pick boosters and draw bets.
+
+// `#pragma once`: read this header only once per .cpp file.
 #pragma once
 
-// Seeds rand() from the clock. Call once at program start.
+// Seeds rand() from the clock, so every run of the program is different.
+// Call once at program start.
 void seedRandom();
 
 // Seeds rand() with a fixed value (used by tests for repeatable runs).
+// Two functions may share a name when their parameters differ (overloading).
 void seedRandom(unsigned int seed);
 
 // Random integer in [low, high], both ends included.

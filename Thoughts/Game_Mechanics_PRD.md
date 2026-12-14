@@ -2,7 +2,7 @@
 
 A snake game built around custom maps, random boosters, and risk/reward mechanics.
 
-> **Removed from the design:** dynamic map events (sudden transformation, rotation, scaling) and the low-risk / high-risk Chance Apples.
+> **Removed from the design:** dynamic map events (sudden transformation, rotation, scaling), the low-risk / high-risk Chance Apples, the blocks that appear when the snake goes hungry (Fentanyl / corrupted blocks), and molting with its cloudy-eye period.
 
 ## Contents
 
@@ -39,7 +39,6 @@ Boosters are orbs and objects that appear on the map and add surprise.
 | Head Inversion | Neutral | |
 | Protection | n/a | |
 | Portal | n/a | |
-| Fentanyl  | n/a | |
 | Magnets | n/a | |
 
 ### 2.1 Speed Up / Down (Neutral)
@@ -65,10 +64,6 @@ The snake gains a protective layer for a set time.
 ### 2.5 Portal
 
 Portals spawn randomly as a pair of icons, separated by at least a minimum **Manhattan distance that scales with snake length**. They can save the snake or trap it in an awkward spot.
-
-### 2.6 Fentanyl 
-
-Fentanyl spawn randomly on the map. They behave like walls. This pushes the player to eat coins quickly.
 
 ### 2.7 Magnets
 
@@ -96,14 +91,6 @@ A short invincible state in which touching the snake's own body does not cause d
 
 The player stakes **snake length as chips** in exchange for a better jackpot payout.
 
-### 3.3 Molting & Cloudy-Eye Period (脫皮及濁眼期)
-
-| Phase | Description |
-|---|---|
-| **Molt (脫皮)** | The player can trigger molting, or it can be triggered on them. |
-| **Cloudy-eye period (濁眼期)** | After molting, the player can only see the map around the snake's head. Duration is **positively correlated with level / score**. |
-| **Molt benefit** | Short-term immunity to mines (地雷). |
-
 ---
 
 ## 4. Game Modes
@@ -130,9 +117,7 @@ A mode where players practice their movement skills.
 
 Items in the source text that were unclear and need confirming:
 
-1. **Corrupted Blocks trigger.** The source sentence was garbled. I read it as spawning when food is *not* eaten within a set time. Please confirm.
-2. **Mines (地雷).** The molt benefit mentions mines, but no mine object is defined anywhere. Is it a new booster, or does it mean the corrupted blocks?
-3. **Booster types.** Only Speed (Neutral), Reverse Control (Negative), and Head Inversion (Neutral) are classified. Protection, Portal, Corrupted Blocks, and Magnets still need a type.
+3. **Booster types.** Only Speed (Neutral), Reverse Control (Negative), and Head Inversion (Neutral) are classified. Protection, Portal, and Magnets still need a type.
 4. **Head Inversion.** It is marked "under consideration". Is it in scope for v1?
 5. **High-Risk Sacrifice.** The stake size, the jackpot odds, and where it appears (which modes) are undefined.
 6. **Parkour.** There is no spec beyond a one-line description.

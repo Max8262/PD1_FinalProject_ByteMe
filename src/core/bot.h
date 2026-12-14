@@ -1,13 +1,17 @@
 // bot.h
 // Path-finding for a computer-controlled snake. AutoPlayer (auto_player.h)
-// builds the developer test bot on top of it.
+// builds the developer test bot on top of it. Players never meet the bot in
+// a normal game; it is a tool for testing.
+
+// `#pragma once`: read this header only once per .cpp file.
 #pragma once
 
 #include "core/game.h"
 
+// Switches that change how careful and how greedy the bot is.
 struct BotOptions {
-  // Go after every item on the map (boosters, XP, portals) and, while immune,
-  // corrupted blocks too. Off: only coins and Jackpot Apples are targets.
+  // Go after every item on the map (apples, boosters, portals). Off: only
+  // coins and Jackpot Apples are targets.
   bool seekAllItems = false;
 
   // Refuse to enter a pocket with less room than the snake is long, when
@@ -21,4 +25,8 @@ struct BotOptions {
 //
 // The result is a direction on the map. A caller steering through
 // Game::steer() must flip it while Reverse Control is active.
+//
+// `const Game&` passes the game by reference (no copy is made) and promises
+// not to change it. `options = {}` is a default value: a caller that leaves
+// the second argument out gets a BotOptions with both switches off.
 Direction chooseBotDirection(const Game& game, const BotOptions& options = {});
