@@ -2,6 +2,8 @@
 
 A snake game built around custom maps, random boosters, and risk/reward mechanics.
 
+> **Removed from the design:** dynamic map events (sudden transformation, rotation, scaling) and the low-risk / high-risk Chance Apples.
+
 ## Contents
 
 1. [Map System](#1-map-system)
@@ -24,15 +26,6 @@ Players can create their own map in three ways:
 | **Random shape** | One button cycles through the existing presets. |
 | **N × M grid** | Type two arbitrary numbers (N, M) to get an N × M grid. |
 
-### 1.2 Dynamic Map Events
-
-Players get bored on one map, so the map changes mid-game to shift the tempo and raise difficulty.
-
-| Event | Behavior |
-|---|---|
-| **Sudden Transformation** | The map suddenly changes into a different shape. |
-| **Sudden Rotation / Scaling** | The map rotates clockwise or counterclockwise, or its length is scaled. |
-
 ---
 
 ## 2. Boosters
@@ -48,7 +41,6 @@ Boosters are orbs and objects that appear on the map and add surprise.
 | Portal | n/a | |
 | Fentanyl  | n/a | |
 | Magnets | n/a | |
-| Apples | n/a | |
 
 ### 2.1 Speed Up / Down (Neutral)
 
@@ -82,10 +74,6 @@ Fentanyl spawn randomly on the map. They behave like walls. This pushes the play
 
 Magnets spawn randomly on the map and act like real magnets. Food within a set **Manhattan distance** of any snake segment is pulled in and absorbed.
 
-### 2.8 Casino Entry
-
-Apples give **random multipliers for the coins or spawn probability for the apples**.
-
 ### 2.9 Coins
 
 Coins add a measily one*x point to the goal, players could bet on it to make a coin worth higher.
@@ -114,7 +102,7 @@ The player stakes **snake length as chips** in exchange for a better jackpot pay
 |---|---|
 | **Molt (脫皮)** | The player can trigger molting, or it can be triggered on them. |
 | **Cloudy-eye period (濁眼期)** | After molting, the player can only see the map around the snake's head. Duration is **positively correlated with level / score**. |
-| **Molt benefits** | Short-term immunity to mines (地雷), **or** a better reward from the next apple. |
+| **Molt benefit** | Short-term immunity to mines (地雷). |
 
 ---
 
@@ -130,18 +118,7 @@ The player stakes **snake length as chips** in exchange for a better jackpot pay
 
 ### 4.2 Freeplay
 
-Freeplay uses **Chance Apples**, which draw a random outcome when eaten.
-
-| Apple type | Outcome pool |
-|---|---|
-| **Low-risk** | A random, fairly ordinary reward. |
-| **High-risk** | A random better reward **or** a slightly worse penalty. |
-
-| Outcome tier | Effects |
-|---|---|
-| **Ordinary rewards** | Growth multiplier draw; short-term growth speed draw |
-| **Better rewards** | Short-term invincibility; Protection(s) |
-| **Slightly worse penalties** | Shrink multiplier draw; short-term shrink speed draw |
+The open mode: every booster and special mechanic, on the player's own map.
 
 ### 4.3 Parkour
 
@@ -157,6 +134,5 @@ Items in the source text that were unclear and need confirming:
 2. **Mines (地雷).** The molt benefit mentions mines, but no mine object is defined anywhere. Is it a new booster, or does it mean the corrupted blocks?
 3. **Booster types.** Only Speed (Neutral), Reverse Control (Negative), and Head Inversion (Neutral) are classified. Protection, Portal, Corrupted Blocks, and Magnets still need a type.
 4. **Head Inversion.** It is marked "under consideration". Is it in scope for v1?
-5. **Chance Apples vs. Apples.** The "Apples" booster (growth multipliers) and Freeplay's Chance Apples overlap. Are they the same item?
-6. **High-Risk Sacrifice.** The stake size, the jackpot odds, and where it appears (which modes) are undefined.
-7. **Parkour.** There is no spec beyond a one-line description.
+5. **High-Risk Sacrifice.** The stake size, the jackpot odds, and where it appears (which modes) are undefined.
+6. **Parkour.** There is no spec beyond a one-line description.

@@ -33,7 +33,7 @@ void CompMatch::update(float dt) {
   }
 
   // Only plan a new turn once the previous one has been used. The bot goes
-  // for coins and apples and stays out of pockets it cannot get out of.
+  // for coins and rewards and stays out of pockets it cannot get out of.
   if (!botGame_.snake().hasQueuedTurn()) {
     BotOptions options;
     options.avoidDeadEnds = true;

@@ -1,5 +1,8 @@
 #include "ui/hud.h"
 
+#include <string>
+
+#include "core/game_config.h"
 #include "ui/board_view.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
@@ -52,42 +55,87 @@ void drawActiveEffects(const Game& game, TextColumn& column) {
     column.line(TextFormat("  %s  %.1fs", effectName(type), game.effects().remaining(type)),
                 theme::kSmallSize, theme::kText);
   }
-  if (game.nextAppleBoosted()) {
-    any = true;
-    column.line("  Next apple is a sure win", theme::kSmallSize, theme::kGood);
-  }
   if (!any) column.line("  none", theme::kSmallSize, theme::kTextDim);
 }
 
-// Icon + name for the item types the current rules can spawn, in two columns.
+// 1234567 -> "1,234,567"
+std::string formatNumber(int value) {
+  std::string digits = std::to_string(value);
+  for (int i = static_cast<int>(digits.size()) - 3; i > 0; i -= 3) digits.insert(i, ",");
+  return digits;
+}
+
+// The six rungs of the Coin Value ladder as a row of boxes, with the
+// player's current rung lit up.
+void drawCoinValueLadder(int currentRung, TextColumn& column) {
+  static const char* kLabels[kCoinValueRungs] = {"x1", "x1.5", "x2", "x3", "x5", "x8"};
+  const int gap = 6;
+  const int boxWidth = (column.width() - gap * (kCoinValueRungs - 1)) / kCoinValueRungs;
+  const int boxHeight = 26;
+
+  for (int rung = 0; rung < kCoinValueRungs; rung++) {
+    const Rectangle box = {static_cast<float>(column.x() + rung * (boxWidth + gap)),
+                           static_cast<float>(column.y()), static_cast<float>(boxWidth),
+                           static_cast<float>(boxHeight)};
+    const bool isCurrent = rung == currentRung;
+    DrawRectangleRec(box, isCurrent ? theme::kAccent : theme::kBackground);
+    DrawRectangleLinesEx(box, 1.0f, theme::kPanelBorder);
+    drawTextCentered(kLabels[rung], static_cast<int>(box.x + box.width / 2),
+                     static_cast<int>(box.y) + 5, theme::kSmallSize,
+                     isCurrent ? theme::kBackground : theme::kTextDim);
+  }
+  column.gap(boxHeight + 10);
+}
+
+// One line of the legend: what an item does, in a few words.
+const char* itemHint(ItemType type) {
+  switch (type) {
+    case ItemType::Coin:           return "score + grow";
+    case ItemType::XpOrb:          return "better bet odds";
+    case ItemType::Reward:         return "expand or gamble";
+    case ItemType::JackpotApple:   return "place a bet";
+    case ItemType::SpeedUp:        return "faster";
+    case ItemType::SpeedDown:      return "slower";
+    case ItemType::ReverseControl: return "controls flipped";
+    case ItemType::HeadInversion:  return "head and tail swap";
+    case ItemType::Protection:     return "survive one crash";
+    case ItemType::Portal:         return "teleports you";
+    case ItemType::Magnet:         return "pulls coins in";
+  }
+  return "";
+}
+
+// Icon, name and hint for every item type the current rules can spawn.
 void drawLegend(const Game& game, TextColumn& column) {
   static const ItemType kAllTypes[] = {
-      ItemType::Coin,           ItemType::XpOrb,         ItemType::AppleLowRisk,
-      ItemType::AppleHighRisk,  ItemType::SpeedUp,       ItemType::SpeedDown,
+      ItemType::Coin,          ItemType::JackpotApple,   ItemType::XpOrb,
+      ItemType::Reward,        ItemType::SpeedUp,        ItemType::SpeedDown,
       ItemType::ReverseControl, ItemType::HeadInversion, ItemType::Protection,
-      ItemType::Portal,         ItemType::Magnet};
+      ItemType::Portal,        ItemType::Magnet};
   const GameRules& rules = game.rules();
-  const int iconSize = 20;
-  const int rowHeight = 26;
+  const int iconSize = 18;
+  const int rowHeight = 22;
 
   column.line("Items", theme::kTextSize, theme::kTextDim);
   int shown = 0;
   for (ItemType type : kAllTypes) {
-    const bool isApple = type == ItemType::AppleLowRisk || type == ItemType::AppleHighRisk;
-    const bool isBooster = type != ItemType::Coin && type != ItemType::XpOrb && !isApple;
-    if (isApple && !rules.chanceApples) continue;
+    const bool isBooster = type != ItemType::Coin && type != ItemType::XpOrb &&
+                           type != ItemType::Reward && type != ItemType::JackpotApple;
+    if (type == ItemType::JackpotApple && !rules.casino) continue;
+    if (type == ItemType::Reward && !rules.rewardChoice) continue;
     if (type == ItemType::XpOrb && !rules.xpOrbs) continue;
     if (isBooster && !rules.boosters) continue;
 
-    const int x = column.x() + (shown % 2) * (column.width() / 2);
-    const int y = column.y() + (shown / 2) * rowHeight;
-    drawItemIcon(type, {static_cast<float>(x), static_cast<float>(y),
+    const int y = column.y() + shown * rowHeight;
+    drawItemIcon(type, {static_cast<float>(column.x()), static_cast<float>(y),
                         static_cast<float>(iconSize), static_cast<float>(iconSize)});
-    DrawText(itemName(type), x + iconSize + 8, y + 2, theme::kSmallSize, theme::kText);
+    DrawText(TextFormat("%s: %s", itemName(type), itemHint(type)), column.x() + iconSize + 8,
+             y + 1, theme::kSmallSize, theme::kText);
     shown++;
   }
-  column.gap(((shown + 1) / 2) * rowHeight);
+  column.gap(shown * rowHeight);
 }
+
 
 }  // namespace
 
@@ -104,38 +152,38 @@ void drawGameHud(const Game& game, Rectangle panel, const char* title) {
     column.line(TextFormat("Coins left: %d", game.coinsLeft()), theme::kTextSize, theme::kText);
     column.line(TextFormat("Time: %.1fs", game.elapsedSeconds()), theme::kTextSize, theme::kText);
   } else {
-    column.line(TextFormat("Score: %d / %d", game.score(), rules.goalScore), theme::kTextSize,
-                theme::kText);
+    // The Debt: Snake Dollars won back so far, out of 1,000,000.
+    const std::string debtLine =
+        "Debt: " + formatNumber(game.score()) + " / " + formatNumber(rules.goalScore);
+    column.line(debtLine.c_str(), theme::kTextSize, theme::kText);
     column.bar(static_cast<float>(game.score()) / rules.goalScore, theme::kAccent);
-    column.line(TextFormat("Coin value: %d", game.coinValue()), theme::kTextSize, theme::kText);
+    const std::string coinLine = "A coin pays " + formatNumber(game.coinValue());
+    column.line(coinLine.c_str(), theme::kTextSize, theme::kText);
+    drawCoinValueLadder(game.coinRung(), column);
   }
-  column.line(TextFormat("Length: %d", game.snake().length()), theme::kTextSize, theme::kText);
   if (rules.xpOrbs) {
-    column.line(TextFormat("Level: %d   (XP %d)", game.level(), game.xp()), theme::kTextSize,
-                theme::kText);
+    column.line(TextFormat("Length: %d     VIP level: %d  (%d/%d points)", game.snake().length(),
+                           game.level(), game.xp(), config::kXpPerLevel),
+                theme::kTextSize, theme::kText);
+  } else {
+    column.line(TextFormat("Length: %d", game.snake().length()), theme::kTextSize, theme::kText);
   }
 
-  // --- Hunger: when the bar fills up a corrupted block appears ---
+  // --- Hunger: when the bar fills up a Bouncer (corrupted block) appears ---
   if (rules.corruptedBlocks) {
     column.gap();
-    column.line("Hunger", theme::kSmallSize, theme::kTextDim);
+    column.line("Hunger  (full = a Bouncer blocks the floor)", theme::kSmallSize, theme::kTextDim);
     column.bar(game.hungerFraction(), theme::kCorrupted);
   }
 
-  // --- Special moves ---
-  if (rules.specialMoves) {
-    column.gap();
+  // --- Shed Skin ---
+  if (rules.molting) {
     if (game.moltCooldown() > 0.0f) {
-      column.line(TextFormat("[M] Molt: %.0fs", game.moltCooldown()), theme::kSmallSize,
+      column.line(TextFormat("[M] Shed Skin: %.0fs", game.moltCooldown()), theme::kSmallSize,
                   theme::kTextDim);
     } else {
-      column.line("[M] Molt: ready", theme::kSmallSize, theme::kGood);
-    }
-    if (game.canSacrifice()) {
-      column.line(TextFormat("[G] Gamble %d segments", game.sacrificeStake()),
-                  theme::kSmallSize, theme::kGood);
-    } else {
-      column.line("[G] Gamble: snake too short", theme::kSmallSize, theme::kTextDim);
+      column.line("[M] Shed Skin: ready  (lose a third of your length, see less)", theme::kSmallSize,
+                  theme::kGood);
     }
   }
 
@@ -172,7 +220,7 @@ void drawCompHud(const CompMatch& match, Rectangle panel) {
   drawLegend(player, column);
   column.gap();
 
-  column.line("Eat an apple, then:", theme::kSmallSize, theme::kTextDim);
+  column.line("Eat a Reward, then:", theme::kSmallSize, theme::kTextDim);
   column.line("  expand your half, or", theme::kSmallSize, theme::kTextDim);
   column.line("  gamble for the jackpot.", theme::kSmallSize, theme::kTextDim);
   column.line("Crashing loses the match.", theme::kSmallSize, theme::kTextDim);

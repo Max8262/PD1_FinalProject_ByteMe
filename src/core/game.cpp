@@ -34,11 +34,10 @@ Game::Game(const GameSetup& setup) : map_(setup.map), rules_(setup.rules) {
   }
 
   boosterTimer_ = config::kBoosterSpawnInterval;
-  appleTimer_ = config::kAppleSpawnInterval;
+  rewardTimer_ = config::kRewardSpawnInterval;
   xpTimer_ = config::kXpSpawnInterval;
-  mapEventTimer_ = static_cast<float>(
-      randomInt(config::kMapEventMinDelay, config::kMapEventMaxDelay));
-
+  jackpotTimer_ = static_cast<float>(
+      randomInt(config::kJackpotMinDelay, config::kJackpotMaxDelay));
   updateSpawning(0.0f);  // Puts the first coins on the map.
 }
 
@@ -53,15 +52,14 @@ void Game::steer(Direction pressed) {
 }
 
 bool Game::triggerMolt() {
-  if (!rules_.specialMoves || status_ != GameStatus::Running) return false;
+  if (!rules_.molting || status_ != GameStatus::Running) return false;
   if (moltCooldown_ > 0.0f) return false;
-  startMolt(false);
+  startMolt();
   return true;
 }
 
-void Game::startMolt(bool forced) {
+void Game::startMolt() {
   stats_.molts++;
-  if (forced) stats_.forcedMolts++;
 
   // The cloudy-eye period gets longer as the player levels up.
   const float duration = std::min(
@@ -70,37 +68,41 @@ void Game::startMolt(bool forced) {
   effects_.start(EffectType::CloudyEye, duration);
   moltCooldown_ = config::kMoltCooldown;
 
-  // Molting pays off with one of two benefits.
-  if (randomChance(0.5f)) {
-    effects_.start(EffectType::MineImmunity, duration + config::kMineImmunityBonus);
-    announce("Molted! Corrupted blocks can't hurt you");
-  } else {
-    nextAppleBoosted_ = true;
-    announce("Molted! Your next apple is a sure win");
-  }
+  // The pay-off, part 1: the old skin takes a share of the length with it.
+  // Clearing the Debt takes hundreds of coins, so without this the snake
+  // would outgrow the map long before the end.
+  const int shed =
+      snake_.shrink(snake_.length() / config::kMoltShedDivisor, config::kMinSnakeLength);
+
+  // Part 2: corrupted blocks are smashed instead of deadly, and the immunity
+  // outlasts the cloudy eyes by a few seconds.
+  effects_.start(EffectType::MineImmunity, duration + config::kMineImmunityBonus);
+  announce("Shed skin! " + std::to_string(shed) + " segments lighter, Bouncers can't hurt you");
 }
 
-bool Game::canSacrifice() const {
-  return rules_.specialMoves && status_ == GameStatus::Running &&
-         snake_.length() >= config::kSacrificeMinLength;
+int Game::allInStake() const {
+  return snake_.length() / config::kAllInStakeDivisor;
 }
 
-bool Game::triggerSacrifice() {
-  if (!canSacrifice()) return false;
+void Game::placeBet(BetTier tier) {
+  if (status_ != GameStatus::AwaitingBet) return;
+  status_ = GameStatus::Running;
 
-  // The stake is paid up front, win or lose.
-  const int staked = snake_.shrink(sacrificeStake(), config::kMinSnakeLength);
-  const SacrificeResult result = drawSacrifice(staked, level_ - 1);
+  const int tierIndex = static_cast<int>(tier);
+  const int rungs = betRungs(tier);
 
-  if (result.won) {
-    stats_.sacrificesWon++;
-    baseCoinValue_ += result.coinValueBonus;
-    announce("JACKPOT! Coins are now worth " + std::to_string(baseCoinValue_));
+  if (drawBet(tier, level_)) {
+    stats_.betsWon[tierIndex]++;
+    coinRung_ = std::min(kCoinValueRungs - 1, coinRung_ + rungs);
+    announce(std::string(betTierName(tier)) + " won! Coins now pay " +
+             std::to_string(coinValue()));
   } else {
-    stats_.sacrificesLost++;
-    announce("Bust! Lost " + std::to_string(staked) + " segments");
+    stats_.betsLost[tierIndex]++;
+    coinRung_ = std::max(0, coinRung_ - rungs);
+    // All-In also stakes snake length: a Bad Beat costs a third of it.
+    if (tier == BetTier::AllIn) snake_.shrink(allInStake(), config::kMinSnakeLength);
+    announce("Bad Beat! Coins now pay " + std::to_string(coinValue()));
   }
-  return true;
 }
 
 // ===========================================================================
@@ -108,6 +110,12 @@ bool Game::triggerSacrifice() {
 // ===========================================================================
 
 void Game::update(float dt) {
+  // The bet menu freezes the game. Not choosing in time places a Safe Bet.
+  if (status_ == GameStatus::AwaitingBet) {
+    betTimer_ -= dt;
+    if (betTimer_ <= 0.0f) placeBet(BetTier::Safe);
+    return;
+  }
   if (status_ != GameStatus::Running) return;
 
   elapsedSeconds_ += dt;
@@ -118,8 +126,6 @@ void Game::update(float dt) {
   updateItemLifetimes(dt);
   updateSpawning(dt);
   updateHunger(dt);
-  updateShrinkDrain(dt);
-  updateMapEvents(dt);
 
   // The snake moves in whole grid steps at a fixed interval.
   moveTimer_ += dt;
@@ -149,7 +155,7 @@ void Game::step() {
     if (canSmash) {
       map_.set(next, Cell::Floor);
       stats_.corruptedSmashed++;
-      announce("Smashed a corrupted block!");
+      announce("Smashed a Bouncer!");
     } else if (invincible) {
       stats_.invincibleBumps++;
       return;  // Bump harmlessly and wait for the player to turn.
@@ -190,7 +196,7 @@ void Game::respawnAtCenter() {
   const Vec2i spawn = findSpawnCell();
   snake_.reset(spawn, pickOpenDirection(spawn), snake_.length());
   effects_.start(EffectType::Invincible, config::kRespawnInvincibility);
-  announce("Protection saved you!");
+  announce("The Tarnished Chip saved you!");
 }
 
 void Game::checkWinCondition() {
@@ -334,61 +340,57 @@ void Game::collectItem(int index) {
     case ItemType::XpOrb:
       gainXp();
       break;
-    case ItemType::AppleLowRisk:
-    case ItemType::AppleHighRisk: {
+    case ItemType::JackpotApple:
+      // Freeplay: open the bet menu.
       hungerTimer_ = 0.0f;
-      if (rules_.rewardChoice) {
-        // Comp mode: the match decides what the reward becomes.
-        status_ = GameStatus::AwaitingRewardChoice;
-      } else if (nextAppleBoosted_ || item.type == ItemType::AppleHighRisk) {
-        applyChanceResult(drawHighRiskApple(level_ - 1, nextAppleBoosted_));
-        nextAppleBoosted_ = false;
-      } else {
-        applyChanceResult(drawLowRiskApple());
-      }
+      betTimer_ = config::kBetDecisionTime;
+      status_ = GameStatus::AwaitingBet;
       break;
-    }
+    case ItemType::Reward:
+      // Comp mode: the match asks the player what the reward becomes.
+      status_ = GameStatus::AwaitingRewardChoice;
+      break;
     case ItemType::SpeedUp:
       effects_.clear(EffectType::SpeedDown);
       effects_.start(EffectType::SpeedUp, config::kSpeedDuration);
-      announce("Speed up!");
+      announce("Hot Streak: speed up!");
       break;
     case ItemType::SpeedDown:
       effects_.clear(EffectType::SpeedUp);
       effects_.start(EffectType::SpeedDown, config::kSpeedDuration);
-      announce("Slowed down");
+      announce("Cold Feet: slowed down");
       break;
     case ItemType::ReverseControl:
       effects_.start(EffectType::ReverseControl, config::kReverseDuration);
-      announce("Controls reversed!");
+      announce("Crooked Dealer: controls reversed!");
       break;
     case ItemType::HeadInversion:
       snake_.reverse();
-      announce("Head inversion!");
+      announce("Double Cross: head and tail swapped!");
       break;
     case ItemType::Protection:
       effects_.start(EffectType::Protection, config::kProtectionDuration);
-      announce("Protected");
+      announce("Tarnished Chip: protected");
       break;
     case ItemType::Portal:
       usePortal(item.linkId);
       break;
     case ItemType::Magnet:
       effects_.start(EffectType::Magnet, config::kMagnetDuration);
-      announce("Magnet!");
+      announce("Chip Magnet!");
       break;
   }
 }
 
+// In Freeplay a coin pays Snake Dollars by Debt tier and Coin Value (see
+// casino.h); in the other modes it is simply one point.
 int Game::coinValue() const {
-  const bool multiplied = effects_.active(EffectType::CoinMultiplier);
-  return baseCoinValue_ * (multiplied ? coinMultiplier_ : 1);
+  return rules_.casino ? coinWorth(score_, coinRung_) : 1;
 }
 
 void Game::collectCoin() {
   score_ += coinValue();
-  const bool boosted = effects_.active(EffectType::GrowthBoost);
-  snake_.grow(boosted ? growthMultiplier_ : 1);
+  snake_.grow(1);
   hungerTimer_ = 0.0f;
 }
 
@@ -398,46 +400,7 @@ void Game::gainXp() {
   xp_ = 0;
   level_++;
   stats_.levelUps++;
-  announce("Level " + std::to_string(level_) + "! Better odds");
-}
-
-void Game::applyChanceResult(const ChanceResult& result) {
-  stats_.chanceOutcomes[static_cast<int>(result.outcome)]++;
-  const std::string amount = std::to_string(result.magnitude);
-  switch (result.outcome) {
-    case ChanceOutcome::GrowthBurst:
-      snake_.grow(result.magnitude);
-      announce("Apple: grew by " + amount);
-      break;
-    case ChanceOutcome::GrowthBoost:
-      growthMultiplier_ = result.magnitude;
-      effects_.start(EffectType::GrowthBoost, config::kGrowthBoostDuration);
-      announce("Apple: growth x" + amount);
-      break;
-    case ChanceOutcome::CoinMultiplier:
-      coinMultiplier_ = result.magnitude;
-      effects_.start(EffectType::CoinMultiplier, config::kCoinMultiplierDuration);
-      announce("Apple: coins x" + amount);
-      break;
-    case ChanceOutcome::Invincibility:
-      effects_.start(EffectType::Invincible, config::kAppleInvincibility);
-      announce("Apple: invincible!");
-      break;
-    case ChanceOutcome::Protection:
-      effects_.start(EffectType::Protection, config::kProtectionDuration);
-      announce("Apple: protection!");
-      break;
-    case ChanceOutcome::ShrinkBurst: {
-      const int lost = snake_.shrink(result.magnitude, config::kMinSnakeLength);
-      announce("Bad apple: shrank by " + std::to_string(lost));
-      break;
-    }
-    case ChanceOutcome::ShrinkDrain:
-      effects_.start(EffectType::ShrinkDrain, config::kShrinkDrainDuration);
-      drainTimer_ = 0.0f;
-      announce("Bad apple: you are shrinking");
-      break;
-  }
+  announce("VIP level " + std::to_string(level_) + "! Better odds");
 }
 
 // The head has just entered one portal of a pair (already removed from the
@@ -495,26 +458,31 @@ void Game::updateSpawning(float dt) {
     boosterTimer_ -= dt;
     if (boosterTimer_ <= 0.0f) {
       boosterTimer_ = config::kBoosterSpawnInterval;
-      const int coinsAndFood = countItems(ItemType::Coin) + countItems(ItemType::XpOrb) +
-                               countItems(ItemType::AppleLowRisk) +
-                               countItems(ItemType::AppleHighRisk);
-      const int boosters = static_cast<int>(items_.size()) - coinsAndFood;
+      const int notBoosters = countItems(ItemType::Coin) + countItems(ItemType::XpOrb) +
+                              countItems(ItemType::Reward) + countItems(ItemType::JackpotApple);
+      const int boosters = static_cast<int>(items_.size()) - notBoosters;
       if (boosters < config::kMaxBoosters) spawnRandomBooster();
     }
   }
 
-  if (rules_.chanceApples) {
-    appleTimer_ -= dt;
-    if (appleTimer_ <= 0.0f) {
-      appleTimer_ = config::kAppleSpawnInterval;
-      const int apples =
-          countItems(ItemType::AppleLowRisk) + countItems(ItemType::AppleHighRisk);
-      if (apples < config::kMaxApples) {
-        // Comp mode only uses plain reward apples.
-        const bool highRisk = !rules_.rewardChoice && randomChance(0.5f);
-        spawnItem(highRisk ? ItemType::AppleHighRisk : ItemType::AppleLowRisk, true,
-                  config::kAppleLifetime);
+  // Rewards only exist in Comp mode, where eating one leads to a choice.
+  if (rules_.rewardChoice) {
+    rewardTimer_ -= dt;
+    if (rewardTimer_ <= 0.0f) {
+      rewardTimer_ = config::kRewardSpawnInterval;
+      if (countItems(ItemType::Reward) < config::kMaxRewards) {
+        spawnItem(ItemType::Reward, true, config::kRewardLifetime);
       }
+    }
+  }
+
+  // Jackpot Apples: one at a time. The wait for the next one only starts
+  // once the current one has been eaten.
+  if (rules_.casino && countItems(ItemType::JackpotApple) == 0) {
+    jackpotTimer_ -= dt;
+    if (jackpotTimer_ <= 0.0f && spawnItem(ItemType::JackpotApple, false, 0.0f)) {
+      jackpotTimer_ = static_cast<float>(
+          randomInt(config::kJackpotMinDelay, config::kJackpotMaxDelay));
     }
   }
 
@@ -563,101 +531,16 @@ void Game::spawnCorruptedBlock() {
     map_.set(cell, Cell::Corrupted);
     if (map_.reachableFloorCount(snake_.head()) == floorBefore - 1) {
       stats_.corruptedSpawned++;
-      announce("A corrupted block appeared. Eat faster!");
+      announce("A Bouncer appeared. Eat faster!");
       return;
     }
     map_.set(cell, Cell::Floor);
   }
 }
 
-void Game::updateShrinkDrain(float dt) {
-  if (!effects_.active(EffectType::ShrinkDrain)) return;
-  drainTimer_ += dt;
-  if (drainTimer_ >= config::kShrinkDrainInterval) {
-    drainTimer_ = 0.0f;
-    snake_.shrink(1, config::kMinSnakeLength);
-  }
-}
-
-void Game::updateMapEvents(float dt) {
-  if (!rules_.mapEvents) return;
-
-  mapEventTimer_ -= dt;
-  if (!mapEventWarned_ && mapEventTimer_ <= config::kMapEventWarning) {
-    mapEventWarned_ = true;
-    announce("The map is about to shift...");
-  }
-  if (mapEventTimer_ > 0.0f) return;
-
-  triggerRandomMapEvent();
-  mapEventWarned_ = false;
-  mapEventTimer_ = static_cast<float>(
-      randomInt(config::kMapEventMinDelay, config::kMapEventMaxDelay));
-}
-
 // ===========================================================================
-// Map changes (PRD 1.2)
+// Map expansion (Comp mode)
 // ===========================================================================
-
-void Game::triggerRandomMapEvent() {
-  bool done = false;
-  switch (randomInt(0, 4)) {
-    case 0:
-      done = transformMap();
-      if (done) announce("Sudden transformation!");
-      break;
-    case 1:
-      done = expandMap();
-      if (done) announce("The map grew!");
-      break;
-    case 2:
-      done = shrinkMap();
-      if (done) announce("The map shrank!");
-      break;
-    default:
-      break;
-  }
-
-  // Rotation always works, so it is also the fallback.
-  if (!done) {
-    const bool clockwise = randomChance(0.5f);
-    rotateMap(clockwise);
-    announce(clockwise ? "The map rotated clockwise!" : "The map rotated counterclockwise!");
-  }
-
-  // Molting can also be forced on the player (PRD 3.3).
-  if (rules_.specialMoves && randomChance(config::kForcedMoltChance)) startMolt(true);
-}
-
-// Swaps the map for a different preset shape of the same size.
-bool Game::transformMap() {
-  const int shapeCount = static_cast<int>(MapShape::Count);
-  const int firstShape = randomInt(0, shapeCount - 1);
-
-  for (int i = 0; i < shapeCount; i++) {
-    const MapShape shape = static_cast<MapShape>((firstShape + i) % shapeCount);
-    GameMap candidate = GameMap::fromShape(shape, map_.width(), map_.height());
-
-    // The ground under the snake always survives the change.
-    for (Vec2i segment : snake_.body()) candidate.set(segment, Cell::Floor);
-
-    if (candidate == map_ || !candidate.isFloorConnected()) continue;
-    replaceMap(candidate, [](Vec2i cell) { return cell; });
-    stats_.mapTransformations++;
-    return true;
-  }
-  return false;
-}
-
-void Game::rotateMap(bool clockwise) {
-  const GameMap oldMap = map_;
-  const Direction newDirection = clockwise ? rotateClockwise(snake_.direction())
-                                           : rotateCounterClockwise(snake_.direction());
-  replaceMap(oldMap.rotated(clockwise),
-             [&oldMap, clockwise](Vec2i cell) { return oldMap.rotatePoint(cell, clockwise); });
-  snake_.setDirection(newDirection);
-  stats_.mapRotations++;
-}
 
 bool Game::expandMap() {
   if (map_.width() + 2 > GameMap::kMaxSize || map_.height() + 2 > GameMap::kMaxSize) {
@@ -665,18 +548,6 @@ bool Game::expandMap() {
   }
   replaceMap(map_.expanded(), [](Vec2i cell) { return cell + Vec2i{1, 1}; });
   stats_.mapExpansions++;
-  return true;
-}
-
-bool Game::shrinkMap() {
-  const std::vector<Vec2i> snakeCells(snake_.body().begin(), snake_.body().end());
-  const GameMap candidate = map_.shrunk(snakeCells);
-
-  const int minFloor = std::max(config::kMinFloorAfterShrink, snake_.length() * 3);
-  if (candidate.count(Cell::Floor) < minFloor || !candidate.isFloorConnected()) return false;
-
-  replaceMap(candidate, [](Vec2i cell) { return cell; });
-  stats_.mapShrinks++;
   return true;
 }
 

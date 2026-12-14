@@ -1,42 +1,36 @@
 // casino.h
-// Every random draw that decides a reward or a penalty lives here, so the
-// odds of the game can be read (and tuned) in one place.
+// The gambling rules from the design doc (Thoughts/All-In Anaconda.md):
+// what a Snake Dollar is worth, the Coin Value ladder, and the three bets.
+// Everything that decides the odds of the game lives here.
 #pragma once
 
-// What a Chance Apple can do (PRD 4.2).
-enum class ChanceOutcome {
-  // Ordinary rewards (low-risk apple)
-  GrowthBurst,     // Grow by `magnitude` segments right away.
-  GrowthBoost,     // Coins grow the snake x`magnitude` for a while.
-  CoinMultiplier,  // Coins are worth x`magnitude` for a while.
-  // Better rewards (high-risk apple)
-  Invincibility,
-  Protection,
-  // Slightly worse penalties (high-risk apple)
-  ShrinkBurst,     // Lose `magnitude` segments right away.
-  ShrinkDrain,     // Keep losing segments for a while.
-};
+// --- Coin Value ladder -----------------------------------------------------
+// Bets move the player up and down six rungs: x1, x1.5, x2, x3, x5, x8.
+// Rungs are numbered 0..5 in code.
+inline constexpr int kCoinValueRungs = 6;
 
-// Number of outcomes. ShrinkDrain must stay the last entry of ChanceOutcome.
-inline constexpr int kChanceOutcomeCount = static_cast<int>(ChanceOutcome::ShrinkDrain) + 1;
+float coinValueMultiplier(int rung);
 
-const char* chanceOutcomeName(ChanceOutcome outcome);
+// Which tenth of the Debt the score is in (0..9). Coins are worth 10% more
+// in every tier.
+int debtTier(int score);
 
-struct ChanceResult {
-  ChanceOutcome outcome;
-  int magnitude;
-};
+// Snake Dollars one coin pays: base worth for the Debt tier, times the
+// Coin Value of the rung.
+int coinWorth(int score, int rung);
 
-ChanceResult drawLowRiskApple();
+// --- Bets ------------------------------------------------------------------
+// Eating a Jackpot Apple lets the player place one of these.
+enum class BetTier { Safe, HighRoller, AllIn };
+inline constexpr int kBetTierCount = 3;
 
-// `luck` (level - 1) raises the chance of a reward. With `guaranteedReward`
-// the penalty pool is skipped entirely (the molting benefit, PRD 3.3).
-ChanceResult drawHighRiskApple(int luck, bool guaranteedReward);
+const char* betTierName(BetTier tier);
 
-// High-Risk Sacrifice (PRD 3.2): snake length is the stake.
-struct SacrificeResult {
-  bool won;
-  int coinValueBonus;  // Added permanently to the value of a coin on a win.
-};
+// Rungs gained on a win and lost on a Bad Beat.
+int betRungs(BetTier tier);
 
-SacrificeResult drawSacrifice(int stakedSegments, int luck);
+// Chance to win. Every VIP level above the first adds a little, up to a cap.
+float betWinChance(BetTier tier, int vipLevel);
+
+// Rolls the dice. True = the bet was won.
+bool drawBet(BetTier tier, int vipLevel);

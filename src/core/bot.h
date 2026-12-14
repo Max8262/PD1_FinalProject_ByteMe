@@ -7,7 +7,7 @@
 
 struct BotOptions {
   // Go after every item on the map (boosters, XP, portals) and, while immune,
-  // corrupted blocks too. Off: only coins and apples are targets.
+  // corrupted blocks too. Off: only coins and rewards are targets.
   bool seekAllItems = false;
 
   // Refuse to enter a pocket with less room than the snake is long, when

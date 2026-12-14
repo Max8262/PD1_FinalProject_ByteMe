@@ -15,19 +15,18 @@
 #include "core/item.h"
 #include "core/snake.h"
 
-// Switches that turn the PRD's features on or off. Each game mode is just a
-// different set of rules (see game_modes.h).
+// Switches that turn features on or off. Each game mode is just a different
+// set of rules (see game_modes.h). The defaults describe Freeplay.
 struct GameRules {
+  bool casino = true;           // Snake Dollars, the Debt and Jackpot Apple bets.
   bool boosters = true;         // Speed, reverse, inversion, protection, portal, magnet.
-  bool chanceApples = true;
-  bool xpOrbs = true;
+  bool xpOrbs = true;           // VIP Points.
   bool corruptedBlocks = true;  // Blocks appear when the snake goes hungry.
-  bool mapEvents = true;        // Sudden transformation / rotation / scaling.
-  bool specialMoves = true;     // Molting and high-risk sacrifice.
-  bool rewardChoice = false;    // Comp: eating an apple pauses for a choice.
+  bool molting = true;          // The player can shed skin (M).
+  bool rewardChoice = false;    // Comp: rewards appear; eating one pauses for a choice.
   bool finiteCoins = false;     // Parkour: win by eating every coin.
   int coinsOnMap = 2;           // Kept topped up unless coins are finite.
-  int goalScore = 30;           // Score needed to win.
+  int goalScore = 1000000;      // Score needed to win. Freeplay: the Debt.
   float moveInterval = 0.20f;   // Seconds between steps at normal speed.
 };
 
@@ -40,7 +39,13 @@ struct GameSetup {
   std::vector<Vec2i> fixedCoins;  // Coins placed by a level instead of randomly.
 };
 
-enum class GameStatus { Running, AwaitingRewardChoice, Won, Lost };
+enum class GameStatus {
+  Running,
+  AwaitingBet,           // Freeplay: the bet menu is open (a Jackpot Apple was eaten).
+  AwaitingRewardChoice,  // Comp: the player must decide what a reward becomes.
+  Won,
+  Lost,
+};
 
 class Game {
  public:
@@ -48,15 +53,15 @@ class Game {
 
   // --- Player input ---
   void steer(Direction pressed);  // Honours the Reverse Control effect.
-  bool triggerMolt();             // PRD 3.3. False if on cooldown / disabled.
-  bool triggerSacrifice();        // PRD 3.2. False if the snake is too short.
+  bool triggerMolt();             // Shed Skin. False if on cooldown / disabled.
+  void placeBet(BetTier tier);    // Answers the bet menu. Ignored when it is not open.
 
   // --- Simulation ---
   void update(float dt);  // Advances the game by `dt` seconds.
 
   // --- Comp mode hooks (used by CompMatch) ---
   void resumeAfterRewardChoice();
-  bool expandMap();  // False when the map is already at its maximum size.
+  bool expandMap();  // Grows the map by one ring. False when the map is already at its maximum size.
   void addScore(int points);
 
   // --- State for the UI and the bot ---
@@ -75,9 +80,12 @@ class Game {
   float elapsedSeconds() const { return elapsedSeconds_; }
   float hungerFraction() const;  // 0 = just ate, 1 = a block is about to spawn.
   float moltCooldown() const { return moltCooldown_; }
-  bool canSacrifice() const;
-  int sacrificeStake() const { return snake_.length() / 3; }
-  bool nextAppleBoosted() const { return nextAppleBoosted_; }
+
+  // --- Betting (Freeplay) ---
+  int coinRung() const { return coinRung_; }  // 0..5 on the Coin Value ladder.
+  float betTimeLeft() const { return betTimer_; }
+  float betWinChance(BetTier tier) const { return ::betWinChance(tier, level_); }
+  int allInStake() const;  // Segments an All-In loses on a Bad Beat.
 
   // Counters for the playtest bot; see game_stats.h.
   const GameStats& stats() const { return stats_; }
@@ -104,7 +112,6 @@ class Game {
   void collectItem(int index);
   void collectCoin();
   void gainXp();
-  void applyChanceResult(const ChanceResult& result);
   void usePortal(int linkId);
   void attractNearbyFood();
 
@@ -112,19 +119,13 @@ class Game {
   void updateItemLifetimes(float dt);
   void updateSpawning(float dt);
   void updateHunger(float dt);
-  void updateShrinkDrain(float dt);
-  void updateMapEvents(float dt);
   void spawnCorruptedBlock();
 
-  // Map changes
-  void triggerRandomMapEvent();
-  bool transformMap();
-  void rotateMap(bool clockwise);
-  bool shrinkMap();
+  // Map expansion
   void replaceMap(const GameMap& newMap, const std::function<Vec2i(Vec2i)>& relocate);
 
   // Helpers
-  void startMolt(bool forced);
+  void startMolt();
   Vec2i findSpawnCell() const;
   Direction pickOpenDirection(Vec2i from) const;
   void announce(const std::string& text);
@@ -140,21 +141,17 @@ class Game {
   int score_ = 0;
   int level_ = 1;
   int xp_ = 0;
-  int baseCoinValue_ = 1;     // Raised permanently by winning a sacrifice.
-  int coinMultiplier_ = 1;    // Applies while the CoinMultiplier effect runs.
-  int growthMultiplier_ = 1;  // Applies while the GrowthBoost effect runs.
-  bool nextAppleBoosted_ = false;
+  int coinRung_ = 0;  // Position on the Coin Value ladder; moved by bets.
   int nextPortalLinkId_ = 1;
 
   float elapsedSeconds_ = 0.0f;
   float moveTimer_ = 0.0f;
   float boosterTimer_ = 0.0f;
-  float appleTimer_ = 0.0f;
+  float rewardTimer_ = 0.0f;
+  float jackpotTimer_ = 0.0f;  // Until the next Jackpot Apple appears.
+  float betTimer_ = 0.0f;      // Time left to pick a bet.
   float xpTimer_ = 0.0f;
   float hungerTimer_ = 0.0f;
-  float drainTimer_ = 0.0f;
-  float mapEventTimer_ = 0.0f;
-  bool mapEventWarned_ = false;
   float moltCooldown_ = 0.0f;
 
   std::string announcement_;

@@ -13,7 +13,7 @@ enum class Cell {
   Corrupted,  // Obstacle that appears when the snake goes hungry (PRD 2.6).
 };
 
-// Preset shapes offered by the map maker and used by "Sudden Transformation".
+// Preset shapes offered by the map maker.
 enum class MapShape { Rectangle, Ellipse, Diamond, Cross, Ring, Count };
 
 const char* shapeName(MapShape shape);
@@ -55,19 +55,10 @@ class GameMap {
   // by row (index = y * width + x).
   std::vector<bool> deadEndCells() const;
 
-  // --- Dynamic map events (PRD 1.2). Each returns a new map. ---
-
-  // Quarter turn. The result is height x width.
-  GameMap rotated(bool clockwise) const;
-  // Where a cell of this map ends up after rotated(clockwise).
-  Vec2i rotatePoint(Vec2i cell, bool clockwise) const;
-
   // Grows the floor by one cell in every direction. The result is two cells
-  // wider and taller, and every old cell moves by (+1, +1).
+  // wider and taller, and every old cell moves by (+1, +1). Used when a Comp
+  // player spends a reward on a bigger map (PRD 4.1).
   GameMap expanded() const;
-
-  // Removes the outer layer of floor. Cells listed in `keep` survive.
-  GameMap shrunk(const std::vector<Vec2i>& keep) const;
 
   bool operator==(const GameMap& other) const;
 

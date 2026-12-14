@@ -5,10 +5,10 @@
 #include "core/grid_types.h"
 
 enum class ItemType {
-  Coin,            // The basic food: score + growth (PRD 2.9).
-  XpOrb,           // Experience; levelling up improves gambling odds.
-  AppleLowRisk,    // Chance Apple with an ordinary reward (PRD 4.2).
-  AppleHighRisk,   // Chance Apple: better reward or a penalty (PRD 4.2).
+  Coin,            // A Snake Dollar: the basic food, score + growth.
+  XpOrb,           // A VIP Point; levelling up improves the betting odds.
+  Reward,          // Comp mode only: expand your map or gamble it (PRD 4.1).
+  JackpotApple,    // Freeplay: eating one opens the bet menu.
   SpeedUp,         // PRD 2.1
   SpeedDown,       // PRD 2.1
   ReverseControl,  // PRD 2.2

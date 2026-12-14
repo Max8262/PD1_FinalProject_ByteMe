@@ -162,21 +162,6 @@ std::vector<bool> GameMap::deadEndCells() const {
   return deadEnd;
 }
 
-Vec2i GameMap::rotatePoint(Vec2i cell, bool clockwise) const {
-  if (clockwise) return {height_ - 1 - cell.y, cell.x};
-  return {cell.y, width_ - 1 - cell.x};
-}
-
-GameMap GameMap::rotated(bool clockwise) const {
-  GameMap result(height_, width_, Cell::Void);
-  for (int y = 0; y < height_; y++) {
-    for (int x = 0; x < width_; x++) {
-      result.set(rotatePoint({x, y}, clockwise), at({x, y}));
-    }
-  }
-  return result;
-}
-
 GameMap GameMap::expanded() const {
   GameMap result(width_ + 2, height_ + 2, Cell::Void);
   for (int y = 0; y < result.height(); y++) {
@@ -195,26 +180,6 @@ GameMap GameMap::expanded() const {
         }
       }
       if (touchesFloor) result.set({x, y}, Cell::Floor);
-    }
-  }
-  return result;
-}
-
-GameMap GameMap::shrunk(const std::vector<Vec2i>& keep) const {
-  GameMap result = *this;
-  for (int y = 0; y < height_; y++) {
-    for (int x = 0; x < width_; x++) {
-      const Vec2i cell = {x, y};
-      if (!isWalkable(cell)) continue;
-      if (std::find(keep.begin(), keep.end(), cell) != keep.end()) continue;
-
-      // Floor on the edge of the shape (next to empty space) is removed.
-      for (Direction direction : kAllDirections) {
-        if (at(cell + toVector(direction)) == Cell::Void) {
-          result.set(cell, Cell::Void);
-          break;
-        }
-      }
     }
   }
   return result;

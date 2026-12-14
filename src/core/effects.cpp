@@ -4,17 +4,14 @@
 
 const char* effectName(EffectType type) {
   switch (type) {
-    case EffectType::SpeedUp:        return "Speed up";
-    case EffectType::SpeedDown:      return "Speed down";
-    case EffectType::ReverseControl: return "Reversed controls";
-    case EffectType::Protection:     return "Protection";
-    case EffectType::Invincible:     return "Invincible";
-    case EffectType::Magnet:         return "Magnet";
-    case EffectType::CoinMultiplier: return "Coin multiplier";
-    case EffectType::GrowthBoost:    return "Growth boost";
-    case EffectType::ShrinkDrain:    return "Shrinking";
-    case EffectType::CloudyEye:      return "Cloudy eyes";
-    case EffectType::MineImmunity:   return "Block immunity";
+    case EffectType::SpeedUp:        return "Hot Streak";
+    case EffectType::SpeedDown:      return "Cold Feet";
+    case EffectType::ReverseControl: return "Crooked Dealer";
+    case EffectType::Protection:     return "Tarnished Chip";
+    case EffectType::Invincible:     return "Ace in the Coil";
+    case EffectType::Magnet:         return "Chip Magnet";
+    case EffectType::CloudyEye:      return "Blind Bet";
+    case EffectType::MineImmunity:   return "Fresh Skin";
     case EffectType::Count:          break;
   }
   return "";

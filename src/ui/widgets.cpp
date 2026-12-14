@@ -25,6 +25,36 @@ void drawTextCentered(const char* text, int centerX, int y, int fontSize, Color 
   DrawText(text, centerX - MeasureText(text, fontSize) / 2, y, fontSize, color);
 }
 
+int drawTextWrapped(const std::string& text, int x, int y, int maxWidth, int fontSize,
+                    Color color) {
+  const int lineHeight = fontSize + 6;
+  std::string line;
+  size_t wordStart = 0;
+
+  // Add one word at a time; when the line gets too wide, draw it and start
+  // a new one with that word.
+  while (wordStart < text.size()) {
+    size_t wordEnd = text.find(' ', wordStart);
+    if (wordEnd == std::string::npos) wordEnd = text.size();
+    const std::string word = text.substr(wordStart, wordEnd - wordStart);
+    const std::string longer = line.empty() ? word : line + " " + word;
+
+    if (!line.empty() && MeasureText(longer.c_str(), fontSize) > maxWidth) {
+      DrawText(line.c_str(), x, y, fontSize, color);
+      y += lineHeight;
+      line = word;
+    } else {
+      line = longer;
+    }
+    wordStart = wordEnd + 1;
+  }
+  if (!line.empty()) {
+    DrawText(line.c_str(), x, y, fontSize, color);
+    y += lineHeight;
+  }
+  return y;
+}
+
 void drawPanel(Rectangle bounds) {
   DrawRectangleRec(bounds, theme::kPanel);
   DrawRectangleLinesEx(bounds, 2.0f, theme::kPanelBorder);

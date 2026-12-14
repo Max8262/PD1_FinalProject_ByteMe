@@ -5,8 +5,8 @@
 //   - a coverage checklist proving that each mechanic really happened,
 //   - any broken rule, with the seed needed to replay that exact game.
 //
-// Build and run:   make playtest
-// More games:      make playtest GAMES=50
+// Build and run:   make playtest              (5 games per setup)
+// More games:      make playtest GAMES=20
 // Other seeds:     build/playtest <games per setup> <first seed>
 //
 // Every game gets its own seed, counted up from the first one, so a run with
@@ -32,15 +32,16 @@
 namespace {
 
 const float kFrameTime = 1.0f / 60.0f;
-const float kTimeLimit = 600.0f;  // Simulated seconds before a game is cut off.
+const float kTimeLimit = 600.0f;           // Simulated seconds before a game is cut off.
+const float kFreeplayTimeLimit = 3600.0f;  // Clearing the Debt takes much longer.
 const int kMaxReportedProblems = 15;
 
 // ===========================================================================
 // The playtest bot
 // ===========================================================================
 
-// Plays like an eager human tester: grabs every item it can reach, presses
-// the molt and gamble keys now and then, and (as a "daredevil") crashes on
+// Plays like an eager human tester: grabs every item it can reach, sheds
+// skin now and then, places a mix of bets, and (as a "daredevil") crashes on
 // purpose while protected to check that the safety nets work.
 class PlaytestBot {
  public:
@@ -62,12 +63,19 @@ class PlaytestBot {
 
   // One frame of playing a Freeplay or Parkour game.
   void play(Game& game) const {
+    // The bet menu: the mix of bets the design doc assumes
+    // (60% Safe, 30% High Roller, 10% All-In).
+    if (game.status() == GameStatus::AwaitingBet) {
+      const int roll = randomInt(1, 100);
+      game.placeBet(roll <= 60 ? BetTier::Safe : roll <= 90 ? BetTier::HighRoller : BetTier::AllIn);
+      return;
+    }
+
     Direction key;
     if (chooseKey(game, key)) game.steer(key);
 
-    // The special moves are pressed at random moments.
+    // Shed Skin is pressed at random moments.
     if (randomChance(0.01f)) game.triggerMolt();
-    if (randomChance(0.002f)) game.triggerSacrifice();
   }
 
  private:
@@ -182,14 +190,19 @@ void printTableHeader(const char* title) {
 // ===========================================================================
 
 // Plays one single-player game to the end (or to the time limit).
+// True until the game is won or lost (an open bet menu still counts as playing).
+bool isStillPlaying(const Game& game) {
+  return game.status() != GameStatus::Won && game.status() != GameStatus::Lost;
+}
+
 Game playSolo(const GameSetup& setup, unsigned int seed, const std::string& where,
-              Report& report) {
+              float timeLimit, Report& report) {
   seedRandom(seed);
   Game game(setup);
   const PlaytestBot bot(seed % 2 == 1);  // Every second game is a daredevil.
   bool reported = false;
 
-  while (game.status() == GameStatus::Running && game.elapsedSeconds() < kTimeLimit) {
+  while (isStillPlaying(game) && game.elapsedSeconds() < timeLimit) {
     bot.play(game);
     game.update(kFrameTime);
 
@@ -203,43 +216,73 @@ Game playSolo(const GameSetup& setup, unsigned int seed, const std::string& wher
   return game;
 }
 
-void playFreeplay(int gamesPerSetup, unsigned int& seed, Report& report) {
-  struct Size { int width; int height; };
-  const Size sizes[] = {{10, 10}, {20, 20}, {30, 18}};
+// The numbers the design doc (Thoughts/All-In Anaconda.md, section 2) expects
+// from an average player, to compare the bot's runs against.
+const float kTargetMedianMinutes = 22.1f;
+const float kTargetCoinsPerSecond = 0.30f;
+const float kTargetBetsPerRun = 44.0f;
 
-  printTableHeader("FREEPLAY  (real goal score)");
-  for (int shapeIndex = 0; shapeIndex < static_cast<int>(MapShape::Count); shapeIndex++) {
-    const MapShape shape = static_cast<MapShape>(shapeIndex);
-    for (const Size& size : sizes) {
-      const std::string label = std::string(shapeName(shape)) + " " +
-                                std::to_string(size.width) + "x" + std::to_string(size.height);
-      const GameSetup setup =
-          makeFreeplaySetup(GameMap::fromShape(shape, size.width, size.height));
-      Tally tally;
-      for (int i = 0; i < gamesPerSetup; i++) {
-        const Game game = playSolo(setup, seed++, "Freeplay " + label, report);
-        tally.add(game);
-        if (game.status() == GameStatus::Won) report.extras["Freeplay won"]++;
-      }
-      tally.print(label);
-    }
-  }
+// Value at a given fraction of a sorted list (0.5 = the median).
+float percentile(std::vector<float> values, float fraction) {
+  if (values.empty()) return 0.0f;
+  std::sort(values.begin(), values.end());
+  const size_t index = static_cast<size_t>(fraction * (values.size() - 1) + 0.5f);
+  return values[index];
 }
 
-// Freeplay with a goal that cannot be reached: games only end by dying or
-// by the time limit, so the late-game mechanics get plenty of time.
-void playEndurance(int gamesPerSetup, unsigned int& seed, Report& report) {
-  printTableHeader("ENDURANCE  (Freeplay 20x20, no goal: play until death or 10 minutes)");
-  for (int shapeIndex = 0; shapeIndex < static_cast<int>(MapShape::Count); shapeIndex++) {
-    const MapShape shape = static_cast<MapShape>(shapeIndex);
-    GameSetup setup = makeFreeplaySetup(GameMap::fromShape(shape, 20, 20));
-    setup.rules.goalScore = 1000000;
+// Freeplay: clear the 1,000,000 Snake Dollar Debt.
+void playFreeplay(int gamesPerSetup, unsigned int& seed, Report& report) {
+  struct Table { MapShape shape; int width; int height; };
+  const Table tables[] = {
+      {MapShape::Rectangle, 10, 10}, {MapShape::Rectangle, 20, 20},
+      {MapShape::Rectangle, 30, 18}, {MapShape::Ellipse, 20, 20},
+      {MapShape::Diamond, 20, 20},   {MapShape::Cross, 20, 20},
+      {MapShape::Ring, 20, 20}};
+
+  std::vector<float> clearMinutes;  // One entry per game that cleared the Debt.
+  float coinsPerSecond = 0.0f;
+  float betsPerRun = 0.0f;
+  int games = 0;
+
+  printTableHeader("FREEPLAY  (clear the 1,000,000 Debt; cut off after 60 minutes)");
+  for (const Table& table : tables) {
+    const std::string label = std::string(shapeName(table.shape)) + " " +
+                              std::to_string(table.width) + "x" + std::to_string(table.height);
+    const GameSetup setup =
+        makeFreeplaySetup(GameMap::fromShape(table.shape, table.width, table.height));
     Tally tally;
     for (int i = 0; i < gamesPerSetup; i++) {
-      tally.add(playSolo(setup, seed++, std::string("Endurance ") + shapeName(shape), report));
+      const Game game = playSolo(setup, seed++, "Freeplay " + label, kFreeplayTimeLimit, report);
+      tally.add(game);
+
+      const GameStats& stats = game.stats();
+      games++;
+      coinsPerSecond += stats.itemsCollected[static_cast<int>(ItemType::Coin)] /
+                        std::max(1.0f, game.elapsedSeconds());
+      for (int tier = 0; tier < kBetTierCount; tier++) {
+        betsPerRun += stats.betsWon[tier] + stats.betsLost[tier];
+      }
+      if (game.status() == GameStatus::Won) {
+        clearMinutes.push_back(game.elapsedSeconds() / 60.0f);
+        report.extras["Freeplay: Debt cleared"]++;
+      }
     }
-    tally.print(shapeName(shape));
+    tally.print(label);
   }
+
+  // How the bot's runs compare with the pacing the design doc aims for.
+  std::printf("\nDEBT PACING  (bot vs. the design doc's average player)\n");
+  std::printf("  %-34s %10s %10s\n", "", "bot", "design");
+  std::printf("  %-34s %7.1f min %7.1f min\n", "Median time to clear the Debt",
+              percentile(clearMinutes, 0.5f), kTargetMedianMinutes);
+  std::printf("  %-34s %7.1f min %10s\n", "Fastest 10% of runs",
+              percentile(clearMinutes, 0.1f), "15.6 min");
+  std::printf("  %-34s %7.1f min %10s\n", "Slowest 10% of runs",
+              percentile(clearMinutes, 0.9f), "30.3 min");
+  std::printf("  %-34s %11.2f %10.2f\n", "Coins eaten per second",
+              coinsPerSecond / std::max(1, games), kTargetCoinsPerSecond);
+  std::printf("  %-34s %11.1f %10.1f\n", "Bets placed per run",
+              betsPerRun / std::max(1, games), kTargetBetsPerRun);
 }
 
 void playParkour(int gamesPerSetup, unsigned int& seed, Report& report) {
@@ -248,7 +291,7 @@ void playParkour(int gamesPerSetup, unsigned int& seed, Report& report) {
     const std::string label = parkourLevelName(level);
     Tally tally;
     for (int i = 0; i < gamesPerSetup; i++) {
-      const Game game = playSolo(makeParkourSetup(level), seed++, "Parkour " + label, report);
+      const Game game = playSolo(makeParkourSetup(level), seed++, "Parkour " + label, kTimeLimit, report);
       tally.add(game);
       if (game.status() == GameStatus::Won) report.extras["Parkour won: " + label]++;
     }
@@ -273,7 +316,7 @@ void playHandsOff(int gamesPerSetup, unsigned int& seed, Report& report) {
       const unsigned int gameSeed = seed++;
       seedRandom(gameSeed);
       Game game(entry.second);
-      while (game.status() == GameStatus::Running && game.elapsedSeconds() < kTimeLimit) {
+      while (isStillPlaying(game) && game.elapsedSeconds() < kTimeLimit) {
         game.update(kFrameTime);
       }
       if (game.status() != GameStatus::Lost) {
@@ -373,25 +416,20 @@ int printCoverage(const Report& report) {
     check(std::string("Picked up: ") + itemName(static_cast<ItemType>(i)),
           totals.itemsCollected[i]);
   }
-  for (int i = 0; i < kChanceOutcomeCount; i++) {
-    check(std::string("Apple outcome: ") + chanceOutcomeName(static_cast<ChanceOutcome>(i)),
-          totals.chanceOutcomes[i]);
-  }
   check("Magnet pulled an item in", totals.magnetAbsorbed);
   check("Portal trip", totals.portalTrips);
-  check("Level up", totals.levelUps);
-  check("Protection prevented a death", totals.protectionRespawns);
+  check("VIP level up", totals.levelUps);
+  check("Tarnished Chip prevented a death", totals.protectionRespawns);
   check("Invincible snake bumped a wall", totals.invincibleBumps);
-  check("Corrupted block appeared", totals.corruptedSpawned);
-  check("Corrupted block smashed", totals.corruptedSmashed);
-  check("Molt (any)", totals.molts);
-  check("Molt forced by a map event", totals.forcedMolts);
-  check("Sacrifice won", totals.sacrificesWon);
-  check("Sacrifice lost", totals.sacrificesLost);
-  check("Map event: transformation", totals.mapTransformations);
-  check("Map event: rotation", totals.mapRotations);
-  check("Map event: expansion", totals.mapExpansions);
-  check("Map event: shrink", totals.mapShrinks);
+  check("Bouncer appeared", totals.corruptedSpawned);
+  check("Bouncer smashed", totals.corruptedSmashed);
+  check("Shed Skin", totals.molts);
+  for (int i = 0; i < kBetTierCount; i++) {
+    const std::string tier = betTierName(static_cast<BetTier>(i));
+    check(tier + " won", totals.betsWon[i]);
+    check(tier + " lost (Bad Beat)", totals.betsLost[i]);
+  }
+  check("Comp: map expanded", totals.mapExpansions);
 
   const char* deathCauses[] = {
       deathCauseName(DeathCause::OffMap), deathCauseName(DeathCause::Wall),
@@ -403,7 +441,7 @@ int printCoverage(const Report& report) {
 
   // Mode results. Listed by name so a result that never happened still shows.
   std::vector<std::string> modeResults = {
-      "Freeplay won",
+      "Freeplay: Debt cleared",
       "Comp: player won",
       "Comp: bot won",
       "Comp: player expanded the map",
@@ -424,7 +462,7 @@ int printCoverage(const Report& report) {
 
 int main(int argc, char** argv) {
   // Usage: playtest [games per setup] [first seed]
-  const int gamesPerSetup = argc > 1 ? std::max(1, std::atoi(argv[1])) : 10;
+  const int gamesPerSetup = argc > 1 ? std::max(1, std::atoi(argv[1])) : 5;
   unsigned int seed = argc > 2 ? static_cast<unsigned int>(std::atoi(argv[2])) : 1;
 
   std::printf("All-In Anaconda playtest: %d games per setup, first seed %u\n", gamesPerSetup,
@@ -432,7 +470,6 @@ int main(int argc, char** argv) {
 
   Report report;
   playFreeplay(gamesPerSetup, seed, report);
-  playEndurance(gamesPerSetup, seed, report);
   playParkour(gamesPerSetup, seed, report);
   playHandsOff(gamesPerSetup, seed, report);
   playComp(gamesPerSetup, seed, report);

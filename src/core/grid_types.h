@@ -47,17 +47,3 @@ inline Direction opposite(Direction direction) {
   return direction;
 }
 
-// Quarter turn as seen on screen (Up -> Right -> Down -> Left -> Up).
-inline Direction rotateClockwise(Direction direction) {
-  switch (direction) {
-    case Direction::Up:    return Direction::Right;
-    case Direction::Right: return Direction::Down;
-    case Direction::Down:  return Direction::Left;
-    case Direction::Left:  return Direction::Up;
-  }
-  return direction;
-}
-
-inline Direction rotateCounterClockwise(Direction direction) {
-  return opposite(rotateClockwise(direction));
-}

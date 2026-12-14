@@ -14,7 +14,6 @@ const char* deathCauseName(DeathCause cause);
 
 struct GameStats {
   int itemsCollected[kItemTypeCount] = {};      // Indexed by ItemType.
-  int chanceOutcomes[kChanceOutcomeCount] = {};  // Indexed by ChanceOutcome.
 
   int magnetAbsorbed = 0;      // Items pulled in by the magnet.
   int portalTrips = 0;
@@ -25,15 +24,11 @@ struct GameStats {
   int corruptedSpawned = 0;
   int corruptedSmashed = 0;
 
-  int molts = 0;               // Player-triggered and forced together.
-  int forcedMolts = 0;
-  int sacrificesWon = 0;
-  int sacrificesLost = 0;
+  int molts = 0;
+  int betsWon[kBetTierCount] = {};   // Indexed by BetTier.
+  int betsLost[kBetTierCount] = {};
 
-  int mapTransformations = 0;
-  int mapRotations = 0;
-  int mapExpansions = 0;
-  int mapShrinks = 0;
+  int mapExpansions = 0;       // Comp mode: a reward spent on a bigger map.
 
   DeathCause deathCause = DeathCause::None;
 

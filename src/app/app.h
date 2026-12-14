@@ -7,6 +7,7 @@
 
 #include "core/comp_match.h"
 #include "core/game.h"
+#include "raylib.h"
 #include "ui/map_editor.h"
 
 class App {
@@ -39,7 +40,9 @@ class App {
   void runComp(float dt);
 
   void updateSolo(float dt);
-  void drawSolo() const;
+  void drawSolo();
+  void drawBetMenu();
+  void drawStory(Rectangle panel) const;
   void updateComp(float dt);
   void drawComp();
 

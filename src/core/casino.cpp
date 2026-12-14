@@ -1,64 +1,64 @@
 #include "core/casino.h"
 
 #include <algorithm>
+#include <cmath>
 
+#include "core/game_config.h"
 #include "core/random.h"
 
 namespace {
 
-// High-risk apple: chance of landing in the reward pool.
-const float kRewardBaseChance = 0.50f;
-const float kRewardChancePerLuck = 0.05f;
-const float kRewardMaxChance = 0.85f;
+const float kLadder[kCoinValueRungs] = {1.0f, 1.5f, 2.0f, 3.0f, 5.0f, 8.0f};
 
-// Sacrifice: chance of winning the bet.
-const float kSacrificeBaseChance = 0.40f;
-const float kSacrificeChancePerLuck = 0.05f;
-const float kSacrificeMaxChance = 0.75f;
+// VIP levels: +2% win chance per level above the first, at most +10%.
+const float kWinChancePerVipLevel = 0.02f;
+const float kMaxVipBonus = 0.10f;
 
 }  // namespace
 
-const char* chanceOutcomeName(ChanceOutcome outcome) {
-  switch (outcome) {
-    case ChanceOutcome::GrowthBurst:    return "Growth burst";
-    case ChanceOutcome::GrowthBoost:    return "Growth boost";
-    case ChanceOutcome::CoinMultiplier: return "Coin multiplier";
-    case ChanceOutcome::Invincibility:  return "Invincibility";
-    case ChanceOutcome::Protection:     return "Protection";
-    case ChanceOutcome::ShrinkBurst:    return "Shrink burst";
-    case ChanceOutcome::ShrinkDrain:    return "Shrink drain";
+float coinValueMultiplier(int rung) {
+  return kLadder[std::clamp(rung, 0, kCoinValueRungs - 1)];
+}
+
+int debtTier(int score) {
+  return std::clamp(score / config::kDebtTierSize, 0, config::kDebtTiers - 1);
+}
+
+int coinWorth(int score, int rung) {
+  const float baseWorth =
+      config::kBaseCoinWorth * std::pow(config::kCoinWorthGrowth, debtTier(score));
+  return static_cast<int>(std::lround(baseWorth * coinValueMultiplier(rung)));
+}
+
+const char* betTierName(BetTier tier) {
+  switch (tier) {
+    case BetTier::Safe:       return "Safe Bet";
+    case BetTier::HighRoller: return "High Roller";
+    case BetTier::AllIn:      return "All-In";
   }
   return "";
 }
 
-ChanceResult drawLowRiskApple() {
-  switch (randomInt(0, 2)) {
-    case 0:  return {ChanceOutcome::GrowthBurst, randomInt(2, 4)};
-    case 1:  return {ChanceOutcome::GrowthBoost, randomInt(2, 3)};
-    default: return {ChanceOutcome::CoinMultiplier, randomInt(2, 3)};
+int betRungs(BetTier tier) {
+  switch (tier) {
+    case BetTier::Safe:       return 1;
+    case BetTier::HighRoller: return 2;
+    case BetTier::AllIn:      return 3;
   }
+  return 0;
 }
 
-ChanceResult drawHighRiskApple(int luck, bool guaranteedReward) {
-  const float rewardChance =
-      std::min(kRewardMaxChance, kRewardBaseChance + kRewardChancePerLuck * luck);
-
-  if (guaranteedReward || randomChance(rewardChance)) {
-    if (randomChance(0.5f)) return {ChanceOutcome::Invincibility, 0};
-    return {ChanceOutcome::Protection, 0};
+float betWinChance(BetTier tier, int vipLevel) {
+  float chance = 0.0f;
+  switch (tier) {
+    case BetTier::Safe:       chance = 0.55f; break;
+    case BetTier::HighRoller: chance = 0.50f; break;
+    case BetTier::AllIn:      chance = 0.45f; break;
   }
-
-  if (randomChance(0.5f)) return {ChanceOutcome::ShrinkBurst, randomInt(2, 4)};
-  return {ChanceOutcome::ShrinkDrain, 0};
+  const float vipBonus = std::min(kMaxVipBonus, kWinChancePerVipLevel * (vipLevel - 1));
+  return chance + vipBonus;
 }
 
-SacrificeResult drawSacrifice(int stakedSegments, int luck) {
-  const float winChance =
-      std::min(kSacrificeMaxChance, kSacrificeBaseChance + kSacrificeChancePerLuck * luck);
-
-  SacrificeResult result;
-  result.won = randomChance(winChance);
-  // A bigger stake pays out more.
-  result.coinValueBonus = result.won ? 1 + stakedSegments / 3 : 0;
-  return result;
+bool drawBet(BetTier tier, int vipLevel) {
+  return randomChance(betWinChance(tier, vipLevel));
 }

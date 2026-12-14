@@ -1,8 +1,9 @@
 #include "core/game_modes.h"
 
-#include <algorithm>
 #include <string>
 #include <vector>
+
+#include "core/game_config.h"
 
 namespace {
 
@@ -68,8 +69,7 @@ const std::vector<ParkourLevel>& parkourLevels() {
 GameSetup makeFreeplaySetup(const GameMap& map) {
   GameSetup setup;
   setup.map = map;
-  // Bigger maps ask for a higher score.
-  setup.rules.goalScore = std::clamp(map.count(Cell::Floor) / 8, 15, 60);
+  setup.rules.goalScore = config::kDebt;  // Win back 1,000,000 Snake Dollars.
   return setup;
 }
 
@@ -78,11 +78,11 @@ GameSetup makeCompSetup(int width, int height, bool upperLeft, bool isBot) {
   setup.map = GameMap::diagonalHalf(width, height, upperLeft);
 
   GameRules& rules = setup.rules;
+  rules.casino = false;
   rules.boosters = false;
   rules.xpOrbs = false;
   rules.corruptedBlocks = false;
-  rules.mapEvents = false;
-  rules.specialMoves = false;
+  rules.molting = false;
   rules.rewardChoice = true;
   rules.goalScore = 15;
   rules.moveInterval = isBot ? 0.19f : 0.15f;
@@ -127,12 +127,11 @@ GameSetup makeParkourSetup(int level) {
   }
 
   GameRules& rules = setup.rules;
+  rules.casino = false;
   rules.boosters = false;
-  rules.chanceApples = false;
   rules.xpOrbs = false;
   rules.corruptedBlocks = false;
-  rules.mapEvents = false;
-  rules.specialMoves = false;
+  rules.molting = false;
   rules.finiteCoins = true;
   rules.moveInterval = 0.12f;
   return setup;

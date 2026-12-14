@@ -46,25 +46,10 @@ static void testDiagonalHalves() {
   }
 }
 
-static void testRotation() {
-  const GameMap map = GameMap::fromShape(MapShape::Cross, 9, 14);
-  const GameMap turned = map.rotated(true);
-  CHECK(turned.width() == 14 && turned.height() == 9);
-  CHECK(turned.rotated(false) == map);  // Clockwise then back again.
-  CHECK(map.rotated(true).rotated(true).rotated(true).rotated(true) == map);
-
-  // rotatePoint must agree with rotated().
-  const Vec2i cell = {4, 0};
-  CHECK(map.isWalkable(cell));
-  CHECK(turned.isWalkable(map.rotatePoint(cell, true)));
-}
-
-static void testExpandAndShrink() {
+static void testExpand() {
   const GameMap map = GameMap::fromShape(MapShape::Rectangle, 6, 6);
   const GameMap bigger = map.expanded();
   CHECK(bigger.width() == 8 && bigger.count(Cell::Floor) == 64);
-  const GameMap smaller = map.shrunk({{0, 0}});
-  CHECK(smaller.count(Cell::Floor) == 16 + 1);  // Inner 4x4 plus the kept cell.
 }
 
 // Dead ends are the tips where a snake cannot turn around.
@@ -135,19 +120,37 @@ static void checkInvariants(const Game& game) {
         game.map().count(Cell::Floor));
 }
 
-// Lets the bot play many Freeplay games with every mechanic switched on
-// (and an unreachable goal) to shake out crashes and broken states.
+static bool isStillPlaying(const Game& game) {
+  return game.status() != GameStatus::Won && game.status() != GameStatus::Lost;
+}
+
+// Coin worth and the Coin Value ladder, against the design doc's numbers.
+static void testCasinoMaths() {
+  CHECK(coinWorth(0, 0) == 500);         // Tier 0, x1.
+  CHECK(coinWorth(0, 5) == 4000);        // Tier 0, x8.
+  CHECK(coinWorth(150000, 0) == 550);    // Tier 1.
+  CHECK(coinWorth(950000, 0) == 1179);   // Tier 9.
+  CHECK(coinWorth(2000000, 0) == 1179);  // Never past the last tier.
+  CHECK(betRungs(BetTier::AllIn) == 3);
+  CHECK(betWinChance(BetTier::Safe, 1) > 0.549f && betWinChance(BetTier::Safe, 1) < 0.551f);
+  CHECK(betWinChance(BetTier::Safe, 50) < 0.651f);  // The VIP bonus is capped.
+}
+
+// Lets the bot play many Freeplay games with every mechanic switched on to
+// shake out crashes and broken states.
 static void fuzzFreeplay() {
   for (int round = 0; round < 60; round++) {
     const MapShape shape = static_cast<MapShape>(round % static_cast<int>(MapShape::Count));
     GameSetup setup = makeFreeplaySetup(GameMap::fromShape(shape, 8 + round % 14, 7 + round % 9));
-    setup.rules.goalScore = 1000000;
     Game game(setup);
 
-    for (int frame = 0; frame < 20000 && game.status() == GameStatus::Running; frame++) {
+    for (int frame = 0; frame < 20000 && isStillPlaying(game); frame++) {
       if (!game.snake().hasQueuedTurn()) game.steer(chooseBotDirection(game));
       if (frame % 700 == 0) game.triggerMolt();
-      if (frame % 900 == 0) game.triggerSacrifice();
+      // Answer every bet menu, cycling through the three tiers.
+      if (game.status() == GameStatus::AwaitingBet) {
+        game.placeBet(static_cast<BetTier>(frame % kBetTierCount));
+      }
       game.update(1.0f / 60.0f);
       checkInvariants(game);
     }
@@ -190,10 +193,10 @@ int main() {
   seedRandom(12345);
   testShapesAreConnected();
   testDiagonalHalves();
-  testRotation();
-  testExpandAndShrink();
+  testExpand();
   testDeadEnds();
   testSnake();
+  testCasinoMaths();
   testParkourLevels();
   testParkourIsWinnable();
   fuzzFreeplay();

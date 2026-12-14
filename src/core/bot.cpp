@@ -6,8 +6,7 @@
 namespace {
 
 bool isFood(ItemType type) {
-  return type == ItemType::Coin || type == ItemType::AppleLowRisk ||
-         type == ItemType::AppleHighRisk;
+  return type == ItemType::Coin || type == ItemType::Reward;
 }
 
 // Everything the bot needs to know about the board for one decision.

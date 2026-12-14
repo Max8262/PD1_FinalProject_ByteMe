@@ -65,16 +65,16 @@ elsewhere, pass the folder that holds `raylib.h` and `libraylib.a`:
 ## Controls
 
 - **Move:** W / A / S / D or the arrow keys  (up / left / down / right)
-- **M:** molt (Freeplay)
-- **G:** gamble a third of your length for a higher coin value (Freeplay)
-- **1 / 2:** expand your map / gamble for the jackpot after eating a reward (Comp Mode)
+- **M:** shed skin: drop a third of your length and smash Bouncers, but see less for a while (Freeplay)
+- **1 / 2 / 3:** Safe Bet / High Roller / All-In after eating a Jackpot Apple (Freeplay)
+- **1 / 2:** expand your map / gamble for the jackpot after eating a Reward (Comp Mode)
 - **P:** pause  ·  **R:** restart  ·  **Esc:** back to the menu
 - **N:** next course after winning a Parkour course
 - **Map Maker:** left mouse draws floor, right mouse erases
 
 **Playtest bot**
 
-`make playtest` lets a bot play every mode without a window (`make playtest GAMES=50`
+`make playtest` lets a bot play every mode without a window (`make playtest GAMES=20`
 for more games per setup). It prints win/loss numbers per mode, a checklist of how
 often each mechanic happened, and any broken game rule together with the seed of the
 game it happened in (the same `GAMES` value replays the same games). Source:

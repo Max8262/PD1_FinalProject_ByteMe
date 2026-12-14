@@ -13,6 +13,11 @@ bool drawButton(Rectangle bounds, const char* label, bool enabled = true);
 // Draws text horizontally centred on `centerX`.
 void drawTextCentered(const char* text, int centerX, int y, int fontSize, Color color);
 
+// Draws text broken into lines no wider than `maxWidth` pixels. Returns the
+// y position just below the last line.
+int drawTextWrapped(const std::string& text, int x, int y, int maxWidth, int fontSize,
+                    Color color);
+
 // Draws a filled panel with a border.
 void drawPanel(Rectangle bounds);
 

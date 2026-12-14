@@ -3,7 +3,7 @@
 #   make          build the game            (all_in_anaconda / all_in_anaconda.exe)
 #   make run      build and start the game
 #   make test     build and run the headless game-logic tests
-#   make playtest let a bot play every mode and print a report (GAMES=10 per setup)
+#   make playtest let a bot play every mode and print a report (GAMES=5 per setup)
 #   make web      build the browser version into build/web (needs emscripten)
 #   make clean    delete everything that was built
 #
@@ -41,8 +41,8 @@ UI_LIB   := $(BUILD)/libanaconda_ui.a
 TEST_BIN := $(BUILD)/core_tests
 PLAYTEST_BIN := $(BUILD)/playtest
 
-# Games the playtest bot plays per setup:  make playtest GAMES=50
-GAMES ?= 10
+# Games the playtest bot plays per setup:  make playtest GAMES=20
+GAMES ?= 5
 
 .PHONY: all run test playtest web clean
 

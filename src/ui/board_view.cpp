@@ -20,8 +20,8 @@ ItemStyle itemStyle(ItemType type) {
   switch (type) {
     case ItemType::Coin:           return {{255, 205, 60, 255}, "$"};
     case ItemType::XpOrb:          return {{120, 200, 255, 255}, "x"};
-    case ItemType::AppleLowRisk:   return {{120, 220, 110, 255}, "a"};
-    case ItemType::AppleHighRisk:  return {{235, 70, 70, 255}, "A"};
+    case ItemType::Reward:         return {{235, 70, 70, 255}, "!"};
+    case ItemType::JackpotApple:   return {{235, 70, 70, 255}, "J"};
     case ItemType::SpeedUp:        return {{255, 150, 50, 255}, ">"};
     case ItemType::SpeedDown:      return {{110, 140, 230, 255}, "<"};
     case ItemType::ReverseControl: return {{230, 110, 210, 255}, "R"};

@@ -13,7 +13,6 @@ const char* deathCauseName(DeathCause cause) {
 
 void GameStats::accumulate(const GameStats& other) {
   for (int i = 0; i < kItemTypeCount; i++) itemsCollected[i] += other.itemsCollected[i];
-  for (int i = 0; i < kChanceOutcomeCount; i++) chanceOutcomes[i] += other.chanceOutcomes[i];
 
   magnetAbsorbed += other.magnetAbsorbed;
   portalTrips += other.portalTrips;
@@ -25,12 +24,10 @@ void GameStats::accumulate(const GameStats& other) {
   corruptedSmashed += other.corruptedSmashed;
 
   molts += other.molts;
-  forcedMolts += other.forcedMolts;
-  sacrificesWon += other.sacrificesWon;
-  sacrificesLost += other.sacrificesLost;
+  for (int i = 0; i < kBetTierCount; i++) {
+    betsWon[i] += other.betsWon[i];
+    betsLost[i] += other.betsLost[i];
+  }
 
-  mapTransformations += other.mapTransformations;
-  mapRotations += other.mapRotations;
   mapExpansions += other.mapExpansions;
-  mapShrinks += other.mapShrinks;
 }

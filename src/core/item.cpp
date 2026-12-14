@@ -1,18 +1,19 @@
 #include "core/item.h"
 
+// On-screen names follow the casino story (Thoughts/All-In Anaconda.md).
 const char* itemName(ItemType type) {
   switch (type) {
-    case ItemType::Coin:           return "Coin";
-    case ItemType::XpOrb:          return "XP orb";
-    case ItemType::AppleLowRisk:   return "Low-risk apple";
-    case ItemType::AppleHighRisk:  return "High-risk apple";
-    case ItemType::SpeedUp:        return "Speed up";
-    case ItemType::SpeedDown:      return "Speed down";
-    case ItemType::ReverseControl: return "Reverse control";
-    case ItemType::HeadInversion:  return "Head inversion";
-    case ItemType::Protection:     return "Protection";
-    case ItemType::Portal:         return "Portal";
-    case ItemType::Magnet:         return "Magnet";
+    case ItemType::Coin:           return "Snake Dollar";
+    case ItemType::XpOrb:          return "VIP Point";
+    case ItemType::Reward:         return "Reward";
+    case ItemType::JackpotApple:   return "Jackpot Apple";
+    case ItemType::SpeedUp:        return "Hot Streak";
+    case ItemType::SpeedDown:      return "Cold Feet";
+    case ItemType::ReverseControl: return "Crooked Dealer";
+    case ItemType::HeadInversion:  return "Double Cross";
+    case ItemType::Protection:     return "Tarnished Chip";
+    case ItemType::Portal:         return "Back Door";
+    case ItemType::Magnet:         return "Chip Magnet";
   }
   return "";
 }
