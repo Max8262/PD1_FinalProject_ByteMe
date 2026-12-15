@@ -69,7 +69,7 @@ class App {
   float showLength() const;
   float wheelRotation() const;
   void updateShow(float dt);
-  void noticeCoins();
+  void noticePickups();
   bool noticeCrash();
   void updateMusic(float dt);
   void drawRoundScreen();
@@ -100,12 +100,24 @@ class App {
   SlotResult slotResult_;    // What the last slot machine spin showed.
 
   // Sounds, loaded when the App is created.
-  Sound betWonSound_;  // Played when a roulette bet wins.
-  Sound crashSound_;   // Played when the snake crashes and the screen goes black.
-  Sound tickSound_;    // One click, played for every pocket the spinning wheel passes.
-  Sound coinSound_;    // Played when a Snake Dollar is collected.
+  Sound betWonSound_;       // Played when a roulette bet wins.
+  Sound betLostSound_;      // Played when a roulette bet loses.
+  Sound keepSound_;         // Played when keeping the round's pot safely.
+  Sound crashSound_;        // Played when the snake crashes and the screen goes black.
+  Sound tickSound_;         // One click, played for every pocket the spinning wheel passes.
   Sound celebrationSound_;  // Played once when the Debt is cleared.
-  int lastTickPocket_ = 0;  // How many pockets had passed at the last click.
+  Sound itemSounds_[itemTypeCount] = {};  // Played when each ItemType is collected.
+  Sound shieldSavedSound_;                // Played when Tarnished Chip absorbs a crash.
+  Sound slotStopSound_;                   // Played as each slot machine reel stops.
+  Sound slotSmallWinSound_;               // Played on a non-matching slot spin.
+  Sound slotPairSound_;                   // Played when two slot reels match.
+  Sound slotJackpotSound_;                // Played when all three slot reels match.
+  Sound uiClickSound_;                    // Played on menu and choice clicks.
+  Sound pauseOpenSound_;                  // Played when pausing the game.
+  Sound pauseCloseSound_;                 // Played when unpausing the game.
+  Sound startGongSound_;                  // Played when the start countdown finishes.
+  int lastTickPocket_ = 0;        // How many pockets had passed at the last click.
+  int lastSlotStoppedReels_ = 0;  // How many slot reels had stopped on the previous frame.
   Music music_;        // The background music of a game.
   float musicVolume_ = 0.0f;  // 0 = silent, 1 = full volume; changed slowly to fade.
   Music bettingMusic_;          // The music of the roulette screen.
@@ -118,7 +130,8 @@ class App {
   // After a crash the screen goes black for a moment.
   float blackoutTimer_ = 0.0f;  // Seconds of black screen left.
   int seenCrashes_ = 0;         // The game's crash count when it was last checked.
-  int seenCoins_ = 0;           // The coins collected when it was last checked.
+  int seenProtectionSaves_ = 0; // Crashes absorbed by Tarnished Chip when last checked.
+  int seenItems_[itemTypeCount] = {};  // Items collected by type when last checked.
   bool celebrated_ = false;     // True once the celebration sound has played this game.
 
   // Developer testing: the bot presses the keys instead of the player.

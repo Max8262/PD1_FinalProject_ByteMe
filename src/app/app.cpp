@@ -86,10 +86,34 @@ App::App()
   // Load the sound files once, at the start. The path is relative to the
   // folder the game is started from.
   betWonSound_ = LoadSound("music/interface-sounds/Audio/confirmation_001.ogg");
+  betLostSound_ = LoadSound("music/sfx/roulette_lose.wav");
+  keepSound_ = LoadSound("music/sfx/roulette_keep.wav");
   crashSound_ = LoadSound("music/interface-sounds/Audio/error_004.ogg");
   tickSound_ = LoadSound("music/wheel_tick.ogg");
-  coinSound_ = LoadSound("music/casino-audio/Audio/chips-collide-1.ogg");
   celebrationSound_ = LoadSound("music/celebration/win_sound.mp3");
+
+  itemSounds_[static_cast<int>(ItemType::Coin)] =
+      LoadSound("music/casino-audio/Audio/chips-collide-1.ogg");
+  itemSounds_[static_cast<int>(ItemType::Apple)] = LoadSound("music/sfx/apple_eat.wav");
+  itemSounds_[static_cast<int>(ItemType::JackpotApple)] = LoadSound("music/sfx/jackpot_apple.wav");
+  itemSounds_[static_cast<int>(ItemType::SpeedUp)] = LoadSound("music/sfx/speed_up.wav");
+  itemSounds_[static_cast<int>(ItemType::SpeedDown)] = LoadSound("music/sfx/speed_down.wav");
+  itemSounds_[static_cast<int>(ItemType::ReverseControl)] =
+      LoadSound("music/sfx/reverse_control.wav");
+  itemSounds_[static_cast<int>(ItemType::HeadInversion)] = LoadSound("music/sfx/head_swap.wav");
+  itemSounds_[static_cast<int>(ItemType::Protection)] = LoadSound("music/sfx/shield_pickup.wav");
+  itemSounds_[static_cast<int>(ItemType::Portal)] = LoadSound("music/sfx/portal_warp.wav");
+  itemSounds_[static_cast<int>(ItemType::Magnet)] = LoadSound("music/sfx/magnet_activate.wav");
+
+  shieldSavedSound_ = LoadSound("music/sfx/shield_saved.wav");
+  slotStopSound_ = LoadSound("music/sfx/slot_reel_stop.wav");
+  slotSmallWinSound_ = LoadSound("music/sfx/slot_small_win.wav");
+  slotPairSound_ = LoadSound("music/sfx/slot_pair.wav");
+  slotJackpotSound_ = LoadSound("music/sfx/slot_jackpot.wav");
+  uiClickSound_ = LoadSound("music/sfx/ui_click.wav");
+  pauseOpenSound_ = LoadSound("music/sfx/pause_open.wav");
+  pauseCloseSound_ = LoadSound("music/sfx/pause_close.wav");
+  startGongSound_ = LoadSound("music/sfx/start_gong.wav");
 
   // The background music is a long file, so it is a Music stream: raylib
   // reads it from the disk bit by bit while it plays. It is started here and
@@ -117,10 +141,21 @@ App::App()
 // Frees the sounds. main.cpp calls this before it closes the audio device.
 void App::unloadSounds() {
   UnloadSound(betWonSound_);
+  UnloadSound(betLostSound_);
+  UnloadSound(keepSound_);
   UnloadSound(crashSound_);
   UnloadSound(tickSound_);
-  UnloadSound(coinSound_);
   UnloadSound(celebrationSound_);
+  for (int i = 0; i < itemTypeCount; i++) UnloadSound(itemSounds_[i]);
+  UnloadSound(shieldSavedSound_);
+  UnloadSound(slotStopSound_);
+  UnloadSound(slotSmallWinSound_);
+  UnloadSound(slotPairSound_);
+  UnloadSound(slotJackpotSound_);
+  UnloadSound(uiClickSound_);
+  UnloadSound(pauseOpenSound_);
+  UnloadSound(pauseCloseSound_);
+  UnloadSound(startGongSound_);
   UnloadMusicStream(music_);
   UnloadMusicStream(bettingMusic_);
   UnloadMusicStream(menuMusic_);
@@ -257,11 +292,13 @@ void App::watchBot() {
 // player can look at the map before the snake sets off.
 void App::beginCountdown() {
   paused_ = false;
-  blackoutTimer_ = 0.0f;  // A new game has no crash to show...
-  seenCrashes_ = 0;       // ...and its crash count starts at zero.
-  seenCoins_ = 0;         // The same for the coins collected.
-  celebrated_ = false;    // The celebration sound has not played yet.
+  blackoutTimer_ = 0.0f;         // A new game has no crash to show...
+  seenCrashes_ = 0;              // ...and its crash count starts at zero.
+  seenProtectionSaves_ = 0;      // Neither has a Tarnished Chip saved a crash yet.
+  for (int i = 0; i < itemTypeCount; i++) seenItems_[i] = 0;
+  celebrated_ = false;           // The celebration sound has not played yet.
   botThinkTimer_ = 0.0f;
+  lastSlotStoppedReels_ = 0;
   showing_ = Show::None;  // No wheel or slot machine left over from the last game.
   startCountdown_ = startCountdown;
 }
@@ -270,6 +307,7 @@ void App::beginCountdown() {
 bool App::isCountingDown(float dt) {
   if (startCountdown_ <= 0.0f) return false;
   startCountdown_ -= dt;
+  if (startCountdown_ <= 0.0f) PlaySound(startGongSound_);
   return true;
 }
 
@@ -295,8 +333,12 @@ void App::runMainMenu() {
 
   // The buttons are "immediate mode": drawButton draws the button and also
   // returns true if it was clicked this frame, so each `if` is the click handler.
-  if (drawButton(freeplayButton, "Freeplay")) screen_ = Screen::Intro;  // "How to play" first.
+  if (drawButton(freeplayButton, "Freeplay")) {
+    PlaySound(uiClickSound_);
+    screen_ = Screen::Intro;  // "How to play" first.
+  }
   if (drawButton(mapMakerButton, "Map Maker")) {
+    PlaySound(uiClickSound_);
     // Open the map maker with a fresh copy of the current map to draw on.
     editor_ = MapEditor(customMap_);
     screen_ = Screen::MapEditor;
@@ -318,6 +360,7 @@ void App::runMainMenu() {
 // intro_page.cpp; this only reacts to Start and Back.
 void App::runIntro() {
   const IntroAction action = updateAndDrawIntroPage();
+  if (action != IntroAction::None) PlaySound(uiClickSound_);
   if (action == IntroAction::Start) startFreeplay();
   if (action == IntroAction::Back) screen_ = Screen::MainMenu;
 }
@@ -331,6 +374,8 @@ void App::runIntro() {
 void App::runMapEditor() {
   const MapEditor::Action action = editor_.updateAndDraw();
   if (action == MapEditor::Action::None) return;
+
+  PlaySound(uiClickSound_);
 
   // Keep the drawing only if it can actually be played on.
   if (MapEditor::isPlayable(editor_.map())) customMap_ = editor_.map();
@@ -393,7 +438,10 @@ void App::updateSolo(float dt) {
   // waiting for an answer. Nothing below runs while paused.
   const bool choosing = status == GameStatus::AwaitingRoundChoice ||
                         status == GameStatus::AwaitingSlotChoice;
-  if (IsKeyPressed(KEY_P) && !choosing) paused_ = !paused_;
+  if (IsKeyPressed(KEY_P) && !choosing) {
+    paused_ = !paused_;
+    PlaySound(paused_ ? pauseOpenSound_ : pauseCloseSound_);
+  }
   if (paused_ && !choosing) return;
 
   if (botPlaying_) {
@@ -422,22 +470,26 @@ void App::updateSolo(float dt) {
   for (Direction direction : pressedDirections()) game_.steer(direction);
   if (isCountingDown(dt)) return;  // Turns pressed now are remembered.
   game_.update(dt);
-  noticeCoins();
+  noticePickups();
   noticeCrash();
 }
 
-// Plays the coin sound when the snake collected a Snake Dollar in the update
-// that just ran. The game counts the coins eaten and the coins pulled in by
-// the Chip Magnet; when that total has gone up, a coin was collected.
-void App::noticeCoins() {
+// Plays the pickup sound for any item type collected during the update that just
+// ran, as well as the Tarnished Chip save sound when a crash was absorbed.
+void App::noticePickups() {
   const GameStats& stats = game_.stats();
-  const int coins = stats.itemsCollected[static_cast<int>(ItemType::Coin)] + stats.magnetAbsorbed;
-  if (coins == seenCoins_) return;  // No new coin.
-  seenCoins_ = coins;
+  const bool silentBot = botPlaying_ && botSpeed_ > 1;
 
-  // When the bot runs faster than normal, the sounds are left out.
-  if (botPlaying_ && botSpeed_ > 1) return;
-  PlaySound(coinSound_);
+  for (int i = 0; i < itemTypeCount; i++) {
+    if (stats.itemsCollected[i] != seenItems_[i]) {
+      seenItems_[i] = stats.itemsCollected[i];
+      if (!silentBot) PlaySound(itemSounds_[i]);
+    }
+  }
+  if (stats.protectionRespawns != seenProtectionSaves_) {
+    seenProtectionSaves_ = stats.protectionRespawns;
+    if (!silentBot) PlaySound(shieldSavedSound_);
+  }
 }
 
 // Checks whether the snake crashed in the update that just ran. If it did,
@@ -507,7 +559,7 @@ void App::updateSoloWithBot(float dt) {
       bot_.playMoves(game_);
     }
     game_.update(dt);
-    noticeCoins();
+    noticePickups();
     if (noticeCrash()) return;  // The screen goes black: stop for now.
 
     // Stop early when the game has ended.
@@ -541,6 +593,7 @@ void App::startRoundShow(RoundChoice choice) {
   showing_ = Show::Wheel;
   showTimer_ = 0.0f;
   lastTickPocket_ = 0;  // The wheel starts at pocket 0.
+  PlaySound(choice == RoundChoice::Keep ? keepSound_ : uiClickSound_);
 }
 
 // The player chose what the slot machine should raise.
@@ -548,6 +601,8 @@ void App::startSlotShow(SlotTarget target) {
   slotResult_ = game_.spinSlot(target);
   showing_ = Show::Slot;
   showTimer_ = 0.0f;
+  lastSlotStoppedReels_ = 0;
+  PlaySound(uiClickSound_);
 }
 
 // How long the current show lasts, in seconds.
@@ -603,10 +658,36 @@ void App::updateShow(float dt) {
   }
 
   // The wheel stopped during this frame (the clock went past the end of the
-  // spin) and the bet won: play the winning sound once.
+  // spin): play either the winning or losing outcome sound once.
   const bool isBet = showing_ == Show::Wheel && roundResult_.choice != RoundChoice::Keep;
   const bool justStopped = timeBefore < wheelSpinTime && showTimer_ >= wheelSpinTime;
-  if (isBet && justStopped && roundResult_.won) PlaySound(betWonSound_);
+  if (isBet && justStopped) {
+    PlaySound(roundResult_.won ? betWonSound_ : betLostSound_);
+  }
+
+  // On the slot machine screen, play a latch sound each time a reel stops,
+  // followed by the outcome sound once all three reels have settled.
+  if (showing_ == Show::Slot) {
+    int stoppedReels = 0;
+    for (int reel = 0; reel < slotReels; reel++) {
+      const float stopTime = slotSpinTime * (reel + 1) / slotReels;
+      if (showTimer_ >= stopTime) stoppedReels++;
+    }
+    if (stoppedReels > lastSlotStoppedReels_) {
+      PlaySound(slotStopSound_);
+      lastSlotStoppedReels_ = stoppedReels;
+    }
+    const bool slotJustStopped = timeBefore < slotSpinTime && showTimer_ >= slotSpinTime;
+    if (slotJustStopped) {
+      if (slotResult_.outcome == SlotOutcome::Triple) {
+        PlaySound(slotJackpotSound_);
+      } else if (slotResult_.outcome == SlotOutcome::Pair) {
+        PlaySound(slotPairSound_);
+      } else {
+        PlaySound(slotSmallWinSound_);
+      }
+    }
+  }
 
   if (showTimer_ >= showLength()) showing_ = Show::None;
 }
