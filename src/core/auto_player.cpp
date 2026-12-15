@@ -8,7 +8,7 @@
 // Everything inside `namespace { }` can only be seen by this file.
 namespace {
 
-// True while a crash cannot end the game (with a second to spare).
+// True while a crash costs nothing (with a second to spare).
 bool isCrashSafe(const Game& game) {
   // `const EffectTimers&` is a read-only reference to the game's timers.
   const EffectTimers& effects = game.effects();

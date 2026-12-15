@@ -69,7 +69,7 @@ class Snake {
  private:
   // How many key presses can wait in line. Two lets a quick "up, then left"
   // both count, even when pressed within one step.
-  static constexpr int kMaxQueuedTurns = 2;
+  static constexpr int maxQueuedTurns = 2;
 
   // std::deque is a list that is fast to change at both ends. That fits a
   // snake: every step adds a cell at the head and removes one at the tail.

@@ -1,7 +1,9 @@
 // app.cpp
-// The code behind App: the main menu, the map maker screen and the game
-// screen (Freeplay or Parkour). Each frame, App::frame picks the function for
-// the current screen; that function reads the keys, updates and draws.
+// The code behind App: the main menu, the "How to play" page, the map maker
+// and the game screen, including the roulette wheel shown at the end of a
+// round and the slot machine of a Jackpot Apple. Each frame, App::frame picks
+// the function for the current screen; that function reads the keys, updates
+// and draws.
 #include "app/app.h"
 
 #include <algorithm>
@@ -14,6 +16,7 @@
 #include "ui/board_view.h"
 #include "ui/casino_view.h"
 #include "ui/hud.h"
+#include "ui/intro_page.h"
 #include "ui/theme.h"
 #include "ui/widgets.h"
 
@@ -21,29 +24,32 @@
 // for constants and helper functions that no other file needs.
 namespace {
 
-// --- Screen layout (pixels) ---
-// A raylib Rectangle is {x, y, width, height}; x and y are the top-left corner.
-// The board is the square on the left, the side panel (HUD) is on the right.
-const Rectangle kSoloBoardArea = {20, 20, 680, 680};
-const Rectangle kSoloHudArea = {720, 20, 540, 680};
+// screen settings
+// <AI assisted>
+const Rectangle soloBoardArea = {300, 20, 680, 680};   // The board, in the middle.
+const Rectangle soloLeftPanel = {20, 20, 260, 680};    // Money, left of the board.
+const Rectangle soloRightPanel = {1000, 20, 260, 680}; // The snake, right of the board.
 
-const int kDefaultMapSize = 20;      // The Freeplay map starts as a 20 x 20 square.
-const float kMaxFrameTime = 0.1f;    // Longest time one frame may count for, in seconds.
-const float kStartCountdown = 1.5f;  // Seconds of "Get ready" before a game moves.
+const int defaultMapSize = 20;      // The Freeplay map starts as a 20 x 20 square.
+const float maxFrameTime = 0.1f;    // Longest time one frame may count for, in seconds.
+const float startCountdown = 1.5f;  // Seconds of "Get ready" before a game moves.
 
 // --- Watching the bot ---
-const int kBotSpeedStep = 4;       // Tab cycles x1 -> x4 -> x16 -> x1.
-const int kMaxBotSpeed = 16;
+const int botSpeedStep = 4;       // Tab cycles x1 -> x4 -> x16 -> x1.
+const int maxBotSpeed = 16;      // The fastest the bot can be watched at.
 
 // --- Gambling screens (seconds) ---
-const float kWheelSpinTime = 2.6f;  // How long the roulette wheel turns.
-const float kSlotSpinTime = 1.6f;   // Until the last slot reel stops.
-const float kResultTime = 1.6f;     // How long a result stays on screen.
-const float kBotThinkTime = 1.5f;   // How long the bot leaves a choice on screen before picking.
+const float wheelSpinTime = 6.0f;  // How long the roulette wheel turns.
+const float slotSpinTime = 1.6f;   // Until the last slot reel stops.
+const float resultTime = 1.6f;     // How long a result stays on screen.
+const float blackoutTime = 2.5f;   // How long the screen stays black after a crash.
+const float musicFadeTime = 1.3f;   // How long the music takes to fade in or out.
+const float slotMusicLoudness = 1.4f;  // The slot machine music is quiet, so it plays 40% louder.
+const float musicFastSpeed = 1.1f;  // Music speed during a Hot Streak (1 = normal).
+const float musicSlowSpeed = 0.9f;  // Music speed during Cold Feet.
+const float botThinkTime = 1.5f;   // How long the bot leaves a choice on screen before picking.
 
-// Returns the direction keys pressed this frame (WASD or arrows), in a fixed
-// order. It is a list because two keys can be pressed in the same frame.
-// IsKeyPressed is true only on the frame a key goes down, not while it is held.
+// movement input
 std::vector<Direction> pressedDirections() {
   std::vector<Direction> pressed;
   if (IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP)) pressed.push_back(Direction::Up);
@@ -55,6 +61,7 @@ std::vector<Direction> pressedDirections() {
 
 // Darkens an area and writes a headline with one line of help under it.
 // Used for the "paused", "get ready", win and game over messages.
+// <AI assisted>
 void drawOverlay(Rectangle area, const char* headline, Color headlineColor, const char* help) {
   // Fade makes a colour see-through: black at 65% lets the board show a little.
   DrawRectangleRec(area, Fade(BLACK, 0.65f));
@@ -64,40 +71,141 @@ void drawOverlay(Rectangle area, const char* headline, Color headlineColor, cons
   const int centerX = static_cast<int>(area.x + area.width / 2);
   const int centerY = static_cast<int>(area.y + area.height / 2);
   drawTextCentered(headline, centerX, centerY - 50, 48, headlineColor);
-  drawTextCentered(help, centerX, centerY + 14, theme::kTextSize, theme::kText);
+  drawTextCentered(help, centerX, centerY + 14, theme::textSize, theme::textColor);
 }
 
 }  // namespace
 
 // Builds the default map, then the map maker and the first Game from it.
 // Game has no "empty" state, so game_ has to be given a Freeplay game here,
-// even though nothing is played until the player picks a mode in the menu.
+// even though nothing is played until the player starts a game from the menu.
 App::App()
-    : customMap_(GameMap::fromShape(MapShape::Rectangle, kDefaultMapSize, kDefaultMapSize)),
+    : customMap_(GameMap::fromShape(MapShape::Rectangle, defaultMapSize, defaultMapSize)),
       editor_(customMap_),
-      game_(makeFreeplaySetup(customMap_)) {}
+      game_(makeFreeplaySetup(customMap_)) {
+  // Load the sound files once, at the start. The path is relative to the
+  // folder the game is started from.
+  betWonSound_ = LoadSound("music/interface-sounds/Audio/confirmation_001.ogg");
+  crashSound_ = LoadSound("music/interface-sounds/Audio/error_004.ogg");
+  tickSound_ = LoadSound("music/wheel_tick.ogg");
+  coinSound_ = LoadSound("music/casino-audio/Audio/chips-collide-1.ogg");
+  celebrationSound_ = LoadSound("music/celebration/win_sound.mp3");
+
+  // The background music is a long file, so it is a Music stream: raylib
+  // reads it from the disk bit by bit while it plays. It is started here and
+  // paused straight away; updateMusic decides when it is heard.
+  music_ = LoadMusicStream("music/background-music/media_1hour.ogg");
+  PlayMusicStream(music_);
+  PauseMusicStream(music_);
+
+  // The betting music, heard on the roulette screen, works the same way.
+  bettingMusic_ = LoadMusicStream("music/background-music/funky_menu_loop.mp3");
+  PlayMusicStream(bettingMusic_);
+  PauseMusicStream(bettingMusic_);
+
+  // The menu music, heard on the main menu and the intro page.
+  menuMusic_ = LoadMusicStream("music/background-music/downtempo_loop.wav");
+  PlayMusicStream(menuMusic_);
+  PauseMusicStream(menuMusic_);
+
+  // The slot machine music, heard on the slot machine screen.
+  slotMusic_ = LoadMusicStream("music/background-music/slot_head_in_the_sand.ogg");
+  PlayMusicStream(slotMusic_);
+  PauseMusicStream(slotMusic_);
+}
+
+// Frees the sounds. main.cpp calls this before it closes the audio device.
+void App::unloadSounds() {
+  UnloadSound(betWonSound_);
+  UnloadSound(crashSound_);
+  UnloadSound(tickSound_);
+  UnloadSound(coinSound_);
+  UnloadSound(celebrationSound_);
+  UnloadMusicStream(music_);
+  UnloadMusicStream(bettingMusic_);
+  UnloadMusicStream(menuMusic_);
+  UnloadMusicStream(slotMusic_);
+}
+
+// Fades one piece of music in or out. `volume` is that music's loudness from
+// 0 (silent) to 1 (full); it moves a little each frame towards 1 when the
+// music should be heard and towards 0 when it should not, which makes the
+// fade. A whole fade takes musicFadeTime seconds. `float& volume` is a
+// reference, so the caller's variable is the one that changes. `loudness`
+// makes one piece louder or quieter than the others (1 = as recorded).
+static void fadeMusic(Music music, float& volume, bool shouldPlay, float dt, float loudness) {
+  const float step = dt / musicFadeTime;
+  if (shouldPlay) {
+    volume = std::min(volume + step, 1.0f);
+  } else {
+    volume = std::max(volume - step, 0.0f);
+  }
+  SetMusicVolume(music, volume * loudness);
+
+  // Once the music has faded out completely it is paused, so it carries on
+  // from the same place when it fades back in.
+  if (volume > 0.0f) {
+    ResumeMusicStream(music);
+  } else {
+    PauseMusicStream(music);
+  }
+
+  // A Music stream has to be fed every frame, or it runs out of sound.
+  UpdateMusicStream(music);
+}
+
+// There are four pieces of music. The background music plays during a game.
+// It fades out while the roulette wheel or the slot machine is on screen,
+// during the black screen after a crash, and for good once the Debt is cleared. The betting music plays only on the
+// roulette screen at the end of a day, and the slot machine music only on
+// the slot machine screen. The menu music plays on the main menu and the
+// intro page.
+void App::updateMusic(float dt) {
+  const GameStatus status = game_.status();
+  const bool inGame = screen_ == Screen::Solo;
+  const bool inMenu = screen_ == Screen::MainMenu || screen_ == Screen::Intro;
+  const bool atRoulette = showing_ == Show::Wheel || status == GameStatus::AwaitingRoundChoice;
+  const bool atSlot = showing_ == Show::Slot || status == GameStatus::AwaitingSlotChoice;
+  const bool crashed = blackoutTimer_ > 0.0f;  // The black crash screen is showing.
+  const bool won = status == GameStatus::Won;  // The Debt is cleared: the stat screen is showing.
+
+  fadeMusic(music_, musicVolume_, inGame && !atRoulette && !atSlot && !crashed && !won, dt, 1.0f);
+  fadeMusic(bettingMusic_, bettingVolume_, inGame && atRoulette, dt, 1.0f);
+  fadeMusic(slotMusic_, slotVolume_, inGame && atSlot, dt, slotMusicLoudness);
+  fadeMusic(menuMusic_, menuVolume_, inMenu, dt, 1.0f);
+
+  // The background music follows the snake: it plays faster during a Hot
+  // Streak and slower during Cold Feet. raylib calls the playing speed
+  // "pitch", because faster music also sounds higher.
+  float speed = 1.0f;
+  if (game_.effects().active(EffectType::SpeedUp)) speed *= musicFastSpeed;
+  if (game_.effects().active(EffectType::SpeedDown)) speed *= musicSlowSpeed;
+  SetMusicPitch(music_, speed);
+}
 
 // Runs one frame of whichever screen is showing. main.cpp calls this about
 // 60 times per second.
+// <AI assisted>
 void App::frame() {
   // GetFrameTime is the time since the last frame, in seconds (dt, "delta
   // time"). A long pause (dragging the window, a slow frame) must not make
   // the snake jump many cells at once, so dt is capped.
-  const float dt = std::min(GetFrameTime(), kMaxFrameTime);
+  const float dt = std::min(GetFrameTime(), maxFrameTime);
 
   if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();
+  updateMusic(dt);
 
   // Everything is laid out for a 1280 x 720 screen. To fill a bigger window,
   // the whole picture is scaled up (keeping its shape) and centred.
   // The scale is the smaller of "how many times wider" and "how many times
   // taller" the window is, so the picture fits in both directions.
-  const float scaleX = static_cast<float>(GetScreenWidth()) / kScreenWidth;
-  const float scaleY = static_cast<float>(GetScreenHeight()) / kScreenHeight;
+  const float scaleX = static_cast<float>(GetScreenWidth()) / screenWidth;
+  const float scaleY = static_cast<float>(GetScreenHeight()) / screenHeight;
   const float scale = std::min(scaleX, scaleY);
 
   // The space left over is split evenly, which centres the picture.
-  const float offsetX = (GetScreenWidth() - kScreenWidth * scale) / 2.0f;
-  const float offsetY = (GetScreenHeight() - kScreenHeight * scale) / 2.0f;
+  const float offsetX = (GetScreenWidth() - screenWidth * scale) / 2.0f;
+  const float offsetY = (GetScreenHeight() - screenHeight * scale) / 2.0f;
 
   // The mouse position is converted back the other way (shift, then shrink),
   // so GetMousePosition gives 1280 x 720 coordinates and buttons still line up.
@@ -113,11 +221,12 @@ void App::frame() {
   // All drawing has to happen between BeginDrawing and EndDrawing. EndDrawing
   // shows the finished picture in the window.
   BeginDrawing();
-  ClearBackground(theme::kBackground);
+  ClearBackground(theme::backgroundColor);
   BeginMode2D(camera);
   switch (screen_) {
     case Screen::MainMenu:  runMainMenu(); break;
     case Screen::MapEditor: runMapEditor(); break;
+    case Screen::Intro:     runIntro(); break;
     case Screen::Solo:      runSolo(dt); break;
   }
   EndMode2D();
@@ -132,7 +241,6 @@ void App::frame() {
 void App::startFreeplay() {
   // Replace the old game with a brand new one.
   game_ = Game(makeFreeplaySetup(customMap_));
-  soloIsParkour_ = false;
   beginCountdown();
   screen_ = Screen::Solo;
 }
@@ -145,22 +253,17 @@ void App::watchBot() {
   botSpeed_ = 1;
 }
 
-// Starts a new Parkour game on the given course and shows the game screen.
-void App::startParkour(int level) {
-  // `%` is the remainder, so after the last course the number wraps to 0.
-  parkourLevel_ = level % parkourLevelCount();
-  game_ = Game(makeParkourSetup(parkourLevel_));
-  soloIsParkour_ = true;
-  beginCountdown();
-  screen_ = Screen::Solo;
-}
-
 // Every new game starts unpaused with a short "Get ready" moment, so the
 // player can look at the map before the snake sets off.
 void App::beginCountdown() {
   paused_ = false;
+  blackoutTimer_ = 0.0f;  // A new game has no crash to show...
+  seenCrashes_ = 0;       // ...and its crash count starts at zero.
+  seenCoins_ = 0;         // The same for the coins collected.
+  celebrated_ = false;    // The celebration sound has not played yet.
+  botThinkTimer_ = 0.0f;
   showing_ = Show::None;  // No wheel or slot machine left over from the last game.
-  startCountdown_ = kStartCountdown;
+  startCountdown_ = startCountdown;
 }
 
 // Ticks the countdown. True while the game should still hold still.
@@ -170,70 +273,29 @@ bool App::isCountingDown(float dt) {
   return true;
 }
 
-// Starts the current mode again (the R key): same course or same map.
-void App::restartSolo() {
-  if (soloIsParkour_) {
-    startParkour(parkourLevel_);
-  } else {
-    startFreeplay();
-  }
-}
-
 // ===========================================================================
 // Main menu
 // ===========================================================================
 
-// Draws the back story (Thoughts/story.txt) in a panel beside the menu buttons.
-void App::drawStory(Rectangle panel) const {
-  // `static` here means the array is made once, not again on every call.
-  // Two string literals written next to each other are joined into one.
-  static const char* kParagraphs[] = {
-      "Under the neon glow of the All-In Anaconda, Salazar the emerald boa pushed his "
-      "entire fortune across the table. \"All in,\" he hissed, only to watch a rival cobra "
-      "lay down an unbeatable hand. The loss forced him to pay 1,000,000 Snake Dollars in "
-      "damages, stripping him of everything he owned.",
-      "Tossed out with nothing left to lose, Salazar spotted a single tarnished chip beneath "
-      "his coils. He slithered straight back through the doors, determined to gamble his "
-      "way back and win every last Snake Dollar he lost."};
-
-  // The text sits 16 pixels inside the panel on every side.
-  drawPanel(panel);
-  const int x = static_cast<int>(panel.x) + 16;
-  const int width = static_cast<int>(panel.width) - 32;
-  int y = static_cast<int>(panel.y) + 16;
-
-  DrawText("The Debt", x, y, theme::kHeadingSize, theme::kAccent);
-  y += theme::kHeadingSize + 12;
-
-  // A range-based for: `paragraph` is each element of the array in turn.
-  // drawTextWrapped returns where its text ended, so the next paragraph
-  // starts just below, with a 10 pixel gap.
-  for (const char* paragraph : kParagraphs) {
-    y = drawTextWrapped(paragraph, x, y, width, theme::kSmallSize, theme::kText) + 10;
-  }
-}
-
-// The main menu screen: title, story and the four buttons.
+// The main menu screen: the title and the three buttons.
+// <AI assisted>
 void App::runMainMenu() {
   // Title and slogan, centred across the screen.
-  const int centerX = kScreenWidth / 2;
-  drawTextCentered("ALL-IN ANACONDA", centerX, 90, theme::kTitleSize, theme::kAccent);
-  drawTextCentered("Eat, grow, don't byte yourself.", centerX, 170, theme::kTextSize,
-                   theme::kTextDim);
-  drawStory({40, 240, 400, 380});
+  const int centerX = screenWidth / 2;
+  drawTextCentered("ALL-IN ANACONDA", centerX, 90, theme::titleSize, theme::accentColor);
+  drawTextCentered("Go ALL IN", centerX, 170, theme::textSize,
+                   theme::textDimColor);
 
-  // Four buttons, one under the other.
-  const Rectangle freeplayButton = {480, 280, 320, 52};
-  const Rectangle parkourButton = {480, 348, 320, 52};
-  const Rectangle mapMakerButton = {480, 416, 320, 52};
-  const Rectangle quitButton = {480, 484, 320, 52};
+  // AI-assisted
+  const Rectangle freeplayButton = {480, 300, 320, 52};
+  const Rectangle mapMakerButton = {480, 368, 320, 52};
+  const Rectangle quitButton = {480, 436, 320, 52};
 
   botPlaying_ = false;  // A game started from the menu is played by the player.
 
   // The buttons are "immediate mode": drawButton draws the button and also
   // returns true if it was clicked this frame, so each `if` is the click handler.
-  if (drawButton(freeplayButton, "Freeplay")) startFreeplay();
-  if (drawButton(parkourButton, "Parkour")) startParkour(0);
+  if (drawButton(freeplayButton, "Freeplay")) screen_ = Screen::Intro;  // "How to play" first.
   if (drawButton(mapMakerButton, "Map Maker")) {
     // Open the map maker with a fresh copy of the current map to draw on.
     editor_ = MapEditor(customMap_);
@@ -245,7 +307,19 @@ void App::runMainMenu() {
   // text it returns only stays valid for a short time, so it is used at once.
   const char* mapLine = TextFormat("Current map: %d x %d  (change it in the Map Maker)",
                                    customMap_.width(), customMap_.height());
-  drawTextCentered(mapLine, centerX, 572, theme::kSmallSize, theme::kTextDim);
+  drawTextCentered(mapLine, centerX, 524, theme::smallSize, theme::textDimColor);
+}
+
+// ===========================================================================
+// Intro page
+// ===========================================================================
+
+// The "How to play" page shown before a game. The page itself is drawn by
+// intro_page.cpp; this only reacts to Start and Back.
+void App::runIntro() {
+  const IntroAction action = updateAndDrawIntroPage();
+  if (action == IntroAction::Start) startFreeplay();
+  if (action == IntroAction::Back) screen_ = Screen::MainMenu;
 }
 
 // ===========================================================================
@@ -262,14 +336,14 @@ void App::runMapEditor() {
   if (MapEditor::isPlayable(editor_.map())) customMap_ = editor_.map();
 
   if (action == MapEditor::Action::Play) {
-    startFreeplay();
+    screen_ = Screen::Intro;  // "How to play" first, then the game.
   } else {
     screen_ = Screen::MainMenu;
   }
 }
 
 // ===========================================================================
-// Freeplay and Parkour
+// The game screen (Freeplay)
 // ===========================================================================
 
 // The game screen: first update the game, then draw it.
@@ -287,30 +361,40 @@ void App::updateSolo(float dt) {
     return;
   }
   if (IsKeyPressed(KEY_R)) {
-    restartSolo();
+    startFreeplay();  // R starts the game again on the same map.
     return;
   }
   updateBotKeys();
 
-  // A finished game no longer updates.
-  const GameStatus status = game_.status();
-  if (status == GameStatus::Won || status == GameStatus::Lost) {
-    // After a Parkour win, N moves on to the next course.
-    if (soloIsParkour_ && status == GameStatus::Won && IsKeyPressed(KEY_N)) {
-      startParkour(parkourLevel_ + 1);
-    }
-    return;
-  }
-
   // A wheel or slot machine result is being shown: only its clock runs.
+  // This comes before the "won" check, because the bet that clears the Debt
+  // still has to show its result before the win screen appears.
   if (showing_ != Show::None) {
     updateShow(dt);
     return;
   }
 
-  // P switches the pause on and off. Nothing below runs while paused.
-  if (IsKeyPressed(KEY_P)) paused_ = !paused_;
-  if (paused_) return;
+  // The screen is black after a crash: wait for it to pass.
+  if (blackoutTimer_ > 0.0f) {
+    blackoutTimer_ -= dt;
+    return;
+  }
+
+  // A finished game no longer updates. The first time this is reached the
+  // stat screen has just appeared, so the celebration sound plays once.
+  const GameStatus status = game_.status();
+  if (status == GameStatus::Won) {
+    if (!celebrated_) PlaySound(celebrationSound_);
+    celebrated_ = true;
+    return;
+  }
+
+  // P switches the pause on and off, but not while a gambling screen is
+  // waiting for an answer. Nothing below runs while paused.
+  const bool choosing = status == GameStatus::AwaitingRoundChoice ||
+                        status == GameStatus::AwaitingSlotChoice;
+  if (IsKeyPressed(KEY_P) && !choosing) paused_ = !paused_;
+  if (paused_ && !choosing) return;
 
   if (botPlaying_) {
     updateSoloWithBot(dt);
@@ -338,19 +422,51 @@ void App::updateSolo(float dt) {
   for (Direction direction : pressedDirections()) game_.steer(direction);
   if (isCountingDown(dt)) return;  // Turns pressed now are remembered.
   game_.update(dt);
+  noticeCoins();
+  noticeCrash();
+}
+
+// Plays the coin sound when the snake collected a Snake Dollar in the update
+// that just ran. The game counts the coins eaten and the coins pulled in by
+// the Chip Magnet; when that total has gone up, a coin was collected.
+void App::noticeCoins() {
+  const GameStats& stats = game_.stats();
+  const int coins = stats.itemsCollected[static_cast<int>(ItemType::Coin)] + stats.magnetAbsorbed;
+  if (coins == seenCoins_) return;  // No new coin.
+  seenCoins_ = coins;
+
+  // When the bot runs faster than normal, the sounds are left out.
+  if (botPlaying_ && botSpeed_ > 1) return;
+  PlaySound(coinSound_);
+}
+
+// Checks whether the snake crashed in the update that just ran. If it did,
+// the screen goes black for a moment. Returns true when that happened.
+bool App::noticeCrash() {
+  if (game_.crashCount() == seenCrashes_) return false;  // No new crash.
+  seenCrashes_ = game_.crashCount();
+
+  // When the bot runs faster than normal, nothing is shown slowly.
+  if (botPlaying_ && botSpeed_ > 1) return false;
+  blackoutTimer_ = blackoutTime;
+  PlaySound(crashSound_);  // The crash sound goes with the black screen.
+  return true;
 }
 
 // Developer testing only (the game must be started with --bot): B hands the
 // snake to the bot or takes it back, Tab changes how fast the bot's game runs.
 void App::updateBotKeys() {
   if (!developerMode_) return;
-  if (IsKeyPressed(KEY_B)) botPlaying_ = !botPlaying_;
+  if (IsKeyPressed(KEY_B)) {
+    botPlaying_ = !botPlaying_;
+    botThinkTimer_ = 0.0f;
+  }
   if (botPlaying_ && IsKeyPressed(KEY_TAB)) {
     // Go up one speed step, or back to x1 after the fastest.
-    if (botSpeed_ >= kMaxBotSpeed) {
+    if (botSpeed_ >= maxBotSpeed) {
       botSpeed_ = 1;
     } else {
-      botSpeed_ = botSpeed_ * kBotSpeedStep;
+      botSpeed_ = botSpeed_ * botSpeedStep;
     }
   }
 }
@@ -371,7 +487,7 @@ void App::updateSoloWithBot(float dt) {
       // Leave the choice on screen for a moment before the bot picks, so
       // whoever is watching can read it.
       botThinkTimer_ += dt;
-      if (botThinkTimer_ < kBotThinkTime) return;
+      if (botThinkTimer_ < botThinkTime) return;
       botThinkTimer_ = 0.0f;
     }
 
@@ -391,13 +507,16 @@ void App::updateSoloWithBot(float dt) {
       bot_.playMoves(game_);
     }
     game_.update(dt);
+    noticeCoins();
+    if (noticeCrash()) return;  // The screen goes black: stop for now.
 
     // Stop early when the game has ended.
-    if (game_.status() == GameStatus::Won || game_.status() == GameStatus::Lost) break;
+    if (game_.status() == GameStatus::Won) break;
   }
 }
 
 // A strip along the bottom of `area` saying that the bot is in control.
+// <AI assisted>
 void App::drawBotBanner(Rectangle area) const {
   if (!botPlaying_) return;
 
@@ -408,7 +527,7 @@ void App::drawBotBanner(Rectangle area) const {
   const char* text = TextFormat("BOT PLAYING  x%d      B: take over      Tab: speed", botSpeed_);
   const int centerX = static_cast<int>(area.x + area.width / 2);
   const int textY = static_cast<int>(strip.y) + 8;
-  drawTextCentered(text, centerX, textY, theme::kSmallSize, theme::kAccent);
+  drawTextCentered(text, centerX, textY, theme::smallSize, theme::accentColor);
 }
 
 // ===========================================================================
@@ -421,6 +540,7 @@ void App::startRoundShow(RoundChoice choice) {
   roundResult_ = game_.chooseRound(choice);
   showing_ = Show::Wheel;
   showTimer_ = 0.0f;
+  lastTickPocket_ = 0;  // The wheel starts at pocket 0.
 }
 
 // The player chose what the slot machine should raise.
@@ -432,25 +552,72 @@ void App::startSlotShow(SlotTarget target) {
 
 // How long the current show lasts, in seconds.
 float App::showLength() const {
-  if (showing_ == Show::Slot) return kSlotSpinTime + kResultTime;
+  if (showing_ == Show::Slot) return slotSpinTime + resultTime;
   // Keeping the money spins nothing, so only the result is shown.
-  if (roundResult_.choice == RoundChoice::Keep) return kResultTime;
-  return kWheelSpinTime + kResultTime;
+  if (roundResult_.choice == RoundChoice::Keep) return resultTime;
+  return wheelSpinTime + resultTime;
 }
 
-// Runs the clock of the show. Space or Enter skips to the end of it.
+// Runs the clock of the show. Space or Enter skips ahead: during the spin it
+// jumps to the result, and during the result it closes the show.
+// How far the roulette wheel has turned, in degrees, at this moment of the
+// show. It turns four times and then on to the winning pocket. It starts
+// fast and slows down: `progress` runs from 0 to 1 over the spin, and the
+// "ease out" formula covers most of the distance early.
+float App::wheelRotation() const {
+  float progress = showTimer_ / wheelSpinTime;
+  if (progress > 1.0f) progress = 1.0f;  // The spin is over: stay on the winning pocket.
+  const float remaining = 1.0f - progress;
+  const float eased = 1.0f - remaining * remaining * remaining;
+  const float finalRotation = 4 * 360.0f + wheelRotationFor(roundResult_.pocket);
+  return finalRotation * eased;
+}
+
 void App::updateShow(float dt) {
+  const float timeBefore = showTimer_;  // Remembered to notice the moment the wheel stops.
   showTimer_ += dt;
+
   const bool skip = IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER);
-  if (skip || showTimer_ >= showLength()) showing_ = Show::None;
+  if (skip) {
+    const float resultStart = showLength() - resultTime;  // When the spin ends.
+    if (showTimer_ < resultStart) {
+      showTimer_ = resultStart;  // Skip the spin, still show the result.
+    } else {
+      showing_ = Show::None;
+    }
+  }
+
+  // While the wheel turns it clicks once for every pocket that passes the
+  // ball, so the clicks come quickly at first and slow down with the wheel.
+  // Dividing the angle turned so far by the size of one pocket gives the
+  // number of pockets passed; when that number changes, a new pocket arrived.
+  const bool spinning = showing_ == Show::Wheel && roundResult_.choice != RoundChoice::Keep &&
+                        showTimer_ < wheelSpinTime;
+  if (spinning) {
+    const float pocketDegrees = 360.0f / wheelPockets;
+    const int pocketsPassed = static_cast<int>(wheelRotation() / pocketDegrees);
+    if (pocketsPassed != lastTickPocket_) {
+      PlaySound(tickSound_);
+      lastTickPocket_ = pocketsPassed;
+    }
+  }
+
+  // The wheel stopped during this frame (the clock went past the end of the
+  // spin) and the bet won: play the winning sound once.
+  const bool isBet = showing_ == Show::Wheel && roundResult_.choice != RoundChoice::Keep;
+  const bool justStopped = timeBefore < wheelSpinTime && showTimer_ >= wheelSpinTime;
+  if (isBet && justStopped && roundResult_.won) PlaySound(betWonSound_);
+
+  if (showTimer_ >= showLength()) showing_ = Show::None;
 }
 
 // The round-end screen: this round's money, the wheel, and Keep / Red /
 // Black / Green. After a choice it shows the wheel spinning and the result.
+// <AI assisted>
 void App::drawRoundScreen() {
   // This screen covers the whole picture.
-  DrawRectangle(0, 0, kScreenWidth, kScreenHeight, theme::kBackground);
-  const int centerX = kScreenWidth / 2;
+  DrawRectangle(0, 0, screenWidth, screenHeight, theme::backgroundColor);
+  const int centerX = screenWidth / 2;
   const Vector2 wheelCenter = {640.0f, 300.0f};
   const float wheelRadius = 170.0f;
   const bool choosing = showing_ != Show::Wheel;  // Still waiting for the player.
@@ -464,110 +631,106 @@ void App::drawRoundScreen() {
     money = game_.roundMoney();
     roundNumber = game_.roundNumber();
   }
-  drawTextCentered(TextFormat("Round %d", roundNumber), centerX, 30, theme::kTextSize,
-                   theme::kTextDim);
-  drawTextCentered(formatNumber(money).c_str(), centerX, 58, 48, theme::kAccent);
+  drawTextCentered(TextFormat("Day %d", roundNumber), centerX, 30, theme::textSize,
+                   theme::textDimColor);
+  drawTextCentered(formatNumber(money).c_str(), centerX, 58, 48, theme::accentColor);
 
   if (choosing) {
-    drawRouletteWheel(wheelCenter, wheelRadius, 0.0f, -1);
+    drawRouletteWheel(wheelCenter, wheelRadius, 0.0f);
 
     // Four cards in a row. Each shows what the player would walk away with.
-    const RoundChoice choices[kRoundChoiceCount] = {RoundChoice::Keep, RoundChoice::Red,
+    const RoundChoice choices[roundChoiceCount] = {RoundChoice::Keep, RoundChoice::Red,
                                                     RoundChoice::Black, RoundChoice::Green};
-    const Color fills[kRoundChoiceCount] = {theme::kButton, pocketPaint(PocketColor::Red),
+    const Color fills[roundChoiceCount] = {theme::buttonColor, pocketPaint(PocketColor::Red),
                                             pocketPaint(PocketColor::Black),
                                             pocketPaint(PocketColor::Green)};
-    for (int i = 0; i < kRoundChoiceCount; i++) {
+    for (int i = 0; i < roundChoiceCount; i++) {
       const Rectangle card = {150.0f + i * 248.0f, 540.0f, 230.0f, 120.0f};
-      const int winAmount = static_cast<int>(money * roundPayout(choices[i]));
+      const int winAmount = roundWinnings(choices[i], money);
       const std::string title = std::to_string(i + 1) + "  " + roundChoiceName(choices[i]);
       const std::string amount = "Win " + formatNumber(winAmount);
-      if (drawChoiceCard(card, title.c_str(), amount.c_str(), theme::kTextSize, fills[i])) {
-        startRoundShow(choices[i]);
-      }
+      const bool clicked =
+          drawChoiceCard(card, title.c_str(), amount.c_str(), theme::textSize, fills[i]);
+      // While the bot is playing, the cards are only for looking at.
+      if (clicked && !botPlaying_) startRoundShow(choices[i]);
     }
     return;
   }
 
   // --- After the choice ---
   const bool kept = roundResult_.choice == RoundChoice::Keep;
-  const bool spinning = !kept && showTimer_ < kWheelSpinTime;
+  const bool spinning = !kept && showTimer_ < wheelSpinTime;
 
-  // The wheel turns four times and then on to the winning pocket. It starts
-  // fast and slows down: `progress` runs from 0 to 1, and the "ease out"
-  // formula below covers most of the distance early.
-  float progress = showTimer_ / kWheelSpinTime;
-  if (progress > 1.0f) progress = 1.0f;
-  const float remaining = 1.0f - progress;
-  const float eased = 1.0f - remaining * remaining * remaining;
-  const float finalRotation = 4 * 360.0f + wheelRotationFor(roundResult_.pocket);
-
+  // A kept pot leaves the wheel still. A bet shows it wherever the spin has
+  // got to (once the spin is over, that is the winning pocket).
   if (kept) {
-    drawRouletteWheel(wheelCenter, wheelRadius, 0.0f, -1);
-  } else if (spinning) {
-    drawRouletteWheel(wheelCenter, wheelRadius, finalRotation * eased, -1);
+    drawRouletteWheel(wheelCenter, wheelRadius, 0.0f);
   } else {
-    drawRouletteWheel(wheelCenter, wheelRadius, finalRotation, roundResult_.number);
+    drawRouletteWheel(wheelCenter, wheelRadius, wheelRotation());
   }
 
   if (spinning) {
     const std::string onWhat = std::string("On ") + roundChoiceName(roundResult_.choice);
-    drawTextCentered(onWhat.c_str(), centerX, 570, theme::kHeadingSize, theme::kTextDim);
+    drawTextCentered(onWhat.c_str(), centerX, 570, theme::headingSize, theme::textDimColor);
     return;
   }
 
   // The result: what happened, and what it did to the player's money.
   std::string headline = "KEPT";
   if (!kept) {
-    const PocketColor landed = pocketColor(roundResult_.number);
-    const char* colorName = "Black";
-    if (landed == PocketColor::Red) colorName = "Red";
-    if (landed == PocketColor::Green) colorName = "Green";
-    headline = std::string(colorName) + " " + std::to_string(roundResult_.number);
+    const PocketColor landed = pocketColor(roundResult_.pocket);
+    headline = "BLACK";
+    if (landed == PocketColor::Red) headline = "RED";
+    if (landed == PocketColor::Green) headline = "GREEN";
   }
   std::string moneyLine = "Banked " + formatNumber(roundResult_.banked);
-  Color color = theme::kGood;
+  Color color = theme::goodColor;
   if (!roundResult_.won) {
     moneyLine = "Lost " + formatNumber(roundResult_.roundMoney);
-    color = theme::kBad;
+    color = theme::badColor;
   }
   drawTextCentered(headline.c_str(), centerX, 540, 60, color);
-  drawTextCentered(moneyLine.c_str(), centerX, 612, theme::kHeadingSize, theme::kTextDim);
+  drawTextCentered(moneyLine.c_str(), centerX, 612, theme::headingSize, theme::textDimColor);
 }
 
 // The Jackpot Apple screen: pick Coin value or Percentage (the chance that
 // Snake Dollars appear), then watch the three reels stop one by one.
+// <AI assisted>
 void App::drawSlotScreen() {
-  DrawRectangle(0, 0, kScreenWidth, kScreenHeight, theme::kBackground);
-  const int centerX = kScreenWidth / 2;
-  drawTextCentered("JACKPOT APPLE", centerX, 70, 40, theme::kAccent);
+  DrawRectangle(0, 0, screenWidth, screenHeight, theme::backgroundColor);
+  const int centerX = screenWidth / 2;
+  drawTextCentered("JACKPOT APPLE", centerX, 70, 40, theme::accentColor);
 
   // Step 1: two big cards showing the current value of each choice.
   if (showing_ != Show::Slot) {
     const Rectangle valueCard = {210.0f, 170.0f, 416.0f, 260.0f};
     const Rectangle percentCard = {654.0f, 170.0f, 416.0f, 260.0f};
-    const char* valueNow = TextFormat("x%.2f", game_.nextRoundCoinValue());
-    if (drawChoiceCard(valueCard, "1  Coin value", valueNow, 84, theme::kPanel)) {
-      startSlotShow(SlotTarget::CoinValue);
-    }
+    const char* valueNow = TextFormat("x%.2f", game_.coinBoost());
+    const bool valueClicked =
+        drawChoiceCard(valueCard, "1  Coin value", valueNow, 84, theme::panelColor);
     const char* percentNow = TextFormat("%d%%", game_.percentage());
-    if (drawChoiceCard(percentCard, "2  Percentage", percentNow, 84, theme::kPanel)) {
-      startSlotShow(SlotTarget::Percentage);
+    const bool percentClicked =
+        drawChoiceCard(percentCard, "2  Percentage", percentNow, 84, theme::panelColor);
+
+    // While the bot is playing, the cards are only for looking at.
+    if (!botPlaying_) {
+      if (valueClicked) startSlotShow(SlotTarget::CoinValue);
+      else if (percentClicked) startSlotShow(SlotTarget::Percentage);
     }
-    drawTextCentered("Pick one to spin for", centerX, 470, theme::kHeadingSize, theme::kTextDim);
+    drawTextCentered("Pick one to spin for", centerX, 470, theme::headingSize, theme::textDimColor);
     return;
   }
 
   // Step 2: the reels. Reel 0 stops first, then reel 1, then reel 2.
-  const bool allStopped = showTimer_ >= kSlotSpinTime;
-  for (int reel = 0; reel < kSlotReels; reel++) {
+  const bool allStopped = showTimer_ >= slotSpinTime;
+  for (int reel = 0; reel < slotReels; reel++) {
     const Rectangle box = {330.0f + reel * 210.0f, 170.0f, 200.0f, 230.0f};
-    const float stopTime = kSlotSpinTime * (reel + 1) / kSlotReels;
+    const float stopTime = slotSpinTime * (reel + 1) / slotReels;
     const bool stopped = showTimer_ >= stopTime;
 
     // A reel that is still spinning flips through the symbols quickly.
     int symbol = slotResult_.reels[reel];
-    if (!stopped) symbol = (static_cast<int>(showTimer_ * 14.0f) + reel) % kSlotSymbols;
+    if (!stopped) symbol = (static_cast<int>(showTimer_ * 14.0f) + reel) % slotSymbols;
     drawSlotReel(box, symbol, stopped, allStopped);
   }
   if (!allStopped) return;
@@ -579,16 +742,29 @@ void App::drawSlotScreen() {
 
   std::string line;
   if (slotResult_.target == SlotTarget::CoinValue) {
-    line = TextFormat("Coins pay x%.2f next round", game_.nextRoundCoinValue());
+    line = TextFormat("Coins now pay x%.2f", game_.coinBoost());
   } else {
     line = TextFormat("Coin chance is now %d%%", game_.percentage());
   }
-  drawTextCentered(headline, centerX, 450, 60, theme::kGood);
-  drawTextCentered(line.c_str(), centerX, 524, theme::kHeadingSize, theme::kTextDim);
+  drawTextCentered(headline, centerX, 450, 60, theme::goodColor);
+  drawTextCentered(line.c_str(), centerX, 524, theme::headingSize, theme::textDimColor);
 }
 
 // Draws the game screen: board, side panel, and any message on top.
+// <AI assisted>
 void App::drawSolo() {
+  // Right after a crash the whole screen is black, with what the crash cost.
+  if (blackoutTimer_ > 0.0f) {
+    DrawRectangle(0, 0, screenWidth, screenHeight, BLACK);
+    const std::string lossLine = "Lost " + formatNumber(game_.lastCrashLoss()) + " Snake Dollars";
+    drawTextCentered("YOU CRASHED", screenWidth / 2, 290, 84, theme::badColor);
+    drawTextCentered(lossLine.c_str(), screenWidth / 2, 400, theme::headingSize, theme::textColor);
+    const char* lengthLine = TextFormat("Back to length %d and apple 0 of %d", config::startLength,
+                                        config::applesPerRound);
+    drawTextCentered(lengthLine, screenWidth / 2, 450, theme::textSize, theme::textDimColor);
+    return;
+  }
+
   // The gambling screens take over the whole picture while they are open
   // or while their result is being shown.
   if (showing_ == Show::Wheel || game_.status() == GameStatus::AwaitingRoundChoice) {
@@ -600,39 +776,97 @@ void App::drawSolo() {
     return;
   }
 
-  drawBoard(game_, kSoloBoardArea);
-
-  // The side panel's heading names the mode. Levels count from 0 in the
-  // code, so 1 is added for the player.
-  const char* title = "Freeplay";
-  if (soloIsParkour_) {
-    title = TextFormat("Parkour %d: %s", parkourLevel_ + 1, parkourLevelName(parkourLevel_));
+  // The game is won: the stat screen replaces the board.
+  if (game_.status() == GameStatus::Won) {
+    drawStatsScreen();
+    return;
   }
-  drawGameHud(game_, kSoloHudArea, title);
-  drawBotBanner(kSoloBoardArea);
 
-  // At most one message or menu is drawn over the board.
-  switch (game_.status()) {
-    case GameStatus::Won:
-      if (soloIsParkour_) {
-        drawOverlay(kSoloBoardArea, "YOU WIN!", theme::kGood,
-                    "N: next course    R: play again    Esc: menu");
-      } else {
-        drawOverlay(kSoloBoardArea, "DEBT CLEARED!", theme::kGood,
-                    "Salazar is back in the game.    R: play again    Esc: menu");
-      }
-      break;
-    case GameStatus::Lost:
-      // Only Parkour can be lost; a Freeplay crash costs Snake Dollars instead.
-      drawOverlay(kSoloBoardArea, "GAME OVER", theme::kBad, "R: try again    Esc: menu");
-      break;
-    default:
-      // The game is running: show "paused" or "get ready" if either applies.
-      if (paused_) {
-        drawOverlay(kSoloBoardArea, "PAUSED", theme::kText, "P: continue");
-      } else if (startCountdown_ > 0.0f) {
-        drawOverlay(kSoloBoardArea, "GET READY", theme::kAccent, "Pick your first turn");
-      }
-      break;
+  drawBoard(game_, soloBoardArea);
+
+  drawGameHud(game_, soloLeftPanel, soloRightPanel);
+  drawBotBanner(soloBoardArea);
+
+  // At most one message is drawn over the board: "paused" or "get ready".
+  if (paused_) {
+    drawOverlay(soloBoardArea, "PAUSED", theme::textColor, "P: continue");
+  } else if (startCountdown_ > 0.0f) {
+    drawOverlay(soloBoardArea, "DAY 1", theme::accentColor, "Get ready: pick your first turn");
   }
+}
+
+// <AI assisted>
+// The stat screen shown when the Debt is cleared: a heading and a list of
+// numbers about the run that just ended, one row each.
+void App::drawStatsScreen() {
+  const GameStats& stats = game_.stats();
+  const int centerX = screenWidth / 2;
+
+  drawTextCentered("DEBT CLEARED!", centerX, 40, theme::titleSize, theme::goodColor);
+  drawTextCentered("Salazar is back in the game.", centerX, 116, theme::textSize,
+                   theme::textDimColor);
+
+  // The time played, split into minutes and seconds. Dividing two ints drops
+  // the fraction, and % gives the remainder.
+  const int seconds = static_cast<int>(game_.elapsedSeconds());
+  const int minutes = seconds / 60;
+  const int secondsLeft = seconds % 60;
+
+  // The stats are stored per item type, per crash cause and so on (see
+  // game_stats.h). Pick out or add up the ones shown here.
+  const int coins = stats.itemsCollected[static_cast<int>(ItemType::Coin)];
+  const int apples = stats.itemsCollected[static_cast<int>(ItemType::Apple)];
+  int crashes = 0;
+  for (int i = 0; i < crashCauseCount; i++) crashes += stats.crashes[i];
+  int slotSpins = 0;
+  for (int i = 0; i < slotOutcomeCount; i++) slotSpins += stats.slotSpins[i];
+
+  // Bets are the choices Red, Black and Green. Keep (number 0) is counted on
+  // its own, so the loop starts at 1.
+  const int timesKept = stats.roundsWon[static_cast<int>(RoundChoice::Keep)];
+  int betsWon = 0;
+  int betsLost = 0;
+  for (int i = 1; i < roundChoiceCount; i++) {
+    betsWon += stats.roundsWon[i];
+    betsLost += stats.roundsLost[i];
+  }
+
+  // One row is a label and its value. The round number went up once more
+  // after the last day, so the days played are one less.
+  struct StatRow {
+    const char* label;
+    std::string value;
+  };
+  const StatRow rows[] = {
+      {"Time played", TextFormat("%d:%02d", minutes, secondsLeft)},
+      {"Days played", std::to_string(game_.roundNumber() - 1)},
+      {"Money banked", formatNumber(game_.score())},
+      {"Snake Dollars collected", formatNumber(coins)},
+      {"Apples eaten", formatNumber(apples)},
+      {"Crashes", std::to_string(crashes)},
+      {"Times the pot was kept", std::to_string(timesKept)},
+      {"Roulette bets won / lost", std::to_string(betsWon) + " / " + std::to_string(betsLost)},
+      {"Slot machine spins", std::to_string(slotSpins)},
+      {"Final coin boost", TextFormat("x%.2f", game_.coinBoost())},
+  };
+
+  // The rows sit in a panel in the middle: labels on the left edge, values
+  // lined up on the right edge.
+  const Rectangle panel = {340, 160, 600, 450};
+  const int rowHeight = 40;
+  drawPanel(panel);
+  int y = static_cast<int>(panel.y) + 28;
+  for (const StatRow& row : rows) {
+    const int labelX = static_cast<int>(panel.x) + 32;
+    const int valueRight = static_cast<int>(panel.x + panel.width) - 32;
+    // MeasureText gives the width of a text, so the value can end at the
+    // right edge.
+    const int valueWidth = MeasureText(row.value.c_str(), theme::textSize);
+    DrawText(row.label, labelX, y, theme::textSize, theme::textDimColor);
+    DrawText(row.value.c_str(), valueRight - valueWidth, y, theme::textSize, theme::textColor);
+    y += rowHeight;
+  }
+
+  drawTextCentered("R: play again        Esc: menu", centerX, 650, theme::textSize,
+                   theme::accentColor);
 }

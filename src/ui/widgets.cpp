@@ -1,4 +1,5 @@
 // widgets.cpp
+// <AI assisted>
 // The code for the shared UI pieces declared in widgets.h: buttons, text
 // helpers, panels, the progress bar and the number input box.
 #include "ui/widgets.h"
@@ -17,24 +18,24 @@ bool drawButton(Rectangle bounds, const char* label, bool enabled) {
   const bool hovered = enabled && CheckCollisionPointRec(GetMousePosition(), bounds);
 
   // Pick the colours: greyed out when disabled, lighter when hovered.
-  Color fill = theme::kButton;
-  Color textColor = theme::kText;
+  Color fill = theme::buttonColor;
+  Color textColor = theme::textColor;
   if (!enabled) {
-    fill = theme::kButtonDisabled;
-    textColor = theme::kTextDim;
+    fill = theme::buttonDisabledColor;
+    textColor = theme::textDimColor;
   } else if (hovered) {
-    fill = theme::kButtonHover;
+    fill = theme::buttonHoverColor;
   }
 
   // The button itself: a filled rectangle with a 2 pixel border.
   DrawRectangleRec(bounds, fill);
-  DrawRectangleLinesEx(bounds, 2.0f, theme::kPanelBorder);
+  DrawRectangleLinesEx(bounds, 2.0f, theme::panelBorderColor);
 
   // The label goes in the middle. Rectangles use float but text positions
   // are whole pixels, so static_cast<int> converts (it drops the fraction).
   const int centerX = static_cast<int>(bounds.x + bounds.width / 2);
-  const int textY = static_cast<int>(bounds.y + (bounds.height - theme::kTextSize) / 2);
-  drawTextCentered(label, centerX, textY, theme::kTextSize, textColor);
+  const int textY = static_cast<int>(bounds.y + (bounds.height - theme::textSize) / 2);
+  drawTextCentered(label, centerX, textY, theme::textSize, textColor);
 
   // IsMouseButtonPressed is true only on the frame the mouse button goes
   // down, so holding the button does not click again and again.
@@ -91,8 +92,8 @@ int drawTextWrapped(const std::string& text, int x, int y, int maxWidth, int fon
 
 // Draws the background box used behind menus and the side panel.
 void drawPanel(Rectangle bounds) {
-  DrawRectangleRec(bounds, theme::kPanel);
-  DrawRectangleLinesEx(bounds, 2.0f, theme::kPanelBorder);
+  DrawRectangleRec(bounds, theme::panelColor);
+  DrawRectangleLinesEx(bounds, 2.0f, theme::panelBorderColor);
 }
 
 // Draws a bar that is partly filled, for example the Debt bar.
@@ -102,9 +103,9 @@ void drawProgressBar(Rectangle bounds, float fraction, Color fill) {
 
   // Empty bar first, then the filled part on top, then the border.
   const Rectangle filled = {bounds.x, bounds.y, bounds.width * fraction, bounds.height};
-  DrawRectangleRec(bounds, theme::kBackground);
+  DrawRectangleRec(bounds, theme::backgroundColor);
   DrawRectangleRec(filled, fill);
-  DrawRectangleLinesEx(bounds, 1.0f, theme::kPanelBorder);
+  DrawRectangleLinesEx(bounds, 1.0f, theme::panelBorderColor);
 }
 
 // Creates the box already showing `initialValue`.
@@ -137,7 +138,7 @@ void NumberField::updateAndDraw(Rectangle bounds) {
     for (int key = GetCharPressed(); key > 0; key = GetCharPressed()) {
       // Only digits are accepted, and only while there is room.
       const bool isDigit = key >= '0' && key <= '9';
-      if (isDigit && static_cast<int>(text_.size()) < kMaxDigits) {
+      if (isDigit && static_cast<int>(text_.size()) < maxDigits) {
         text_.push_back(static_cast<char>(key));
       }
     }
@@ -146,16 +147,16 @@ void NumberField::updateAndDraw(Rectangle bounds) {
   }
 
   // The box: a gold border shows that it is focused.
-  Color border = theme::kPanelBorder;
-  if (focused_) border = theme::kAccent;
-  DrawRectangleRec(bounds, theme::kBackground);
+  Color border = theme::panelBorderColor;
+  if (focused_) border = theme::accentColor;
+  DrawRectangleRec(bounds, theme::backgroundColor);
   DrawRectangleLinesEx(bounds, 2.0f, border);
 
   // A trailing underscore shows where typing goes.
   std::string shown = text_;
   if (focused_) shown = text_ + "_";
-  const int textY = static_cast<int>(bounds.y + (bounds.height - theme::kTextSize) / 2);
-  DrawText(shown.c_str(), static_cast<int>(bounds.x) + 10, textY, theme::kTextSize, theme::kText);
+  const int textY = static_cast<int>(bounds.y + (bounds.height - theme::textSize) / 2);
+  DrawText(shown.c_str(), static_cast<int>(bounds.x) + 10, textY, theme::textSize, theme::textColor);
 }
 
 // Writes a number with commas between the thousands: 1234567 -> "1,234,567".

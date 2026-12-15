@@ -24,7 +24,7 @@ void Snake::setDirection(Direction direction) {
 // the buffer, two quick presses inside one step would lose the first one.
 void Snake::queueTurn(Direction direction) {
   // The buffer is full: ignore the key press.
-  if (static_cast<int>(queuedTurns_.size()) >= kMaxQueuedTurns) return;
+  if (static_cast<int>(queuedTurns_.size()) >= maxQueuedTurns) return;
 
   // Compare against the heading the snake will have when this turn is used:
   // the last buffered turn, or the current heading if nothing is buffered.
@@ -88,10 +88,19 @@ void Snake::reverse() {
     const Vec2i step = tail - body_[i];
     if (step == Vec2i{0, 0}) continue;  // Still stacked on the tail.
 
-    // `step` is the offset from this segment to the tail. Look up which
-    // direction has that offset.
-    for (Direction candidate : kAllDirections) {
-      if (toVector(candidate) == step) newDirection = candidate;
+    // `step` is the offset from this segment to the tail: the way the tail
+    // end points. Normally it is one cell in one direction. After a trip
+    // through a Back Door the two cells can be far apart, so compare the
+    // horizontal and vertical distance and go by the larger one.
+    const int across = step.x;
+    const int down = step.y;
+    const bool mostlySideways = std::abs(across) >= std::abs(down);
+    if (mostlySideways) {
+      if (across > 0) newDirection = Direction::Right;
+      else newDirection = Direction::Left;
+    } else {
+      if (down > 0) newDirection = Direction::Down;
+      else newDirection = Direction::Up;
     }
     break;  // Only the first segment off the tail matters.
   }

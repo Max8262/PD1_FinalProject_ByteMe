@@ -6,6 +6,7 @@
 
 // Turns an effect type into the name shown on screen. The names follow the
 // casino story, like the item names in item.cpp.
+// <AI assisted>
 const char* effectName(EffectType type) {
   switch (type) {
     case EffectType::SpeedUp:        return "Hot Streak";
@@ -26,7 +27,12 @@ void EffectTimers::start(EffectType type, float seconds) {
   // place in the array. `float&` makes `timer` another name for that array
   // entry, so changing `timer` changes the entry itself.
   float& timer = remaining_[static_cast<int>(type)];
-  timer = std::max(timer, seconds);
+
+  // A shorter new duration never cuts a running effect short.
+  if (seconds > timer) {
+    timer = seconds;
+    duration_[static_cast<int>(type)] = seconds;  // Remember the full length.
+  }
 }
 
 // Stops an effect by setting its time left to zero.
@@ -37,6 +43,13 @@ void EffectTimers::clear(EffectType type) {
 // Seconds left on an effect, for the on-screen countdown.
 float EffectTimers::remaining(EffectType type) const {
   return remaining_[static_cast<int>(type)];
+}
+
+// The part of the effect that is left: time left divided by its full length.
+float EffectTimers::fraction(EffectType type) const {
+  const float duration = duration_[static_cast<int>(type)];
+  if (duration <= 0.0f) return 0.0f;  // Never started: avoid dividing by zero.
+  return remaining(type) / duration;
 }
 
 // Called every frame with the time that passed since the last frame.

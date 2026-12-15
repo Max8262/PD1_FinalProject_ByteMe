@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All-In Anaconda: how long a run takes</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --page: #f6f6f4; --surface-1: #ffffff; --border: #e3e3e0;
+    --text-primary: #191919; --text-secondary: #666666; --grid: #ececea;
+    --series-1: #257de0; --band: rgba(37, 125, 224, 0.18); --ref: #8a8a8a;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      color-scheme: dark;
+      --page: #111111; --surface-1: #191919; --border: #2e2e2e;
+      --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+      --series-1: #338ced; --band: rgba(51, 140, 237, 0.22); --ref: #8a8a8a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    background: var(--page); color: var(--text-primary); min-height: 100vh;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 32px 24px 48px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  .sub { color: var(--text-secondary); margin: 0 0 24px; font-size: 15px; line-height: 1.5; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .tile, .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; }
+  .tile { padding: 14px 16px; }
+  .tile .label { color: var(--text-secondary); font-size: 13px; }
+  .tile .value { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .tile .unit { font-size: 15px; font-weight: 400; color: var(--text-secondary); }
+  .card { padding: 18px 18px 12px; margin-bottom: 16px; position: relative; }
+  .card h2 { font-size: 17px; margin: 0 0 2px; }
+  .card .note { color: var(--text-secondary); font-size: 13px; margin: 0 0 10px; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-secondary); font-size: 12px; font-family: inherit; }
+  svg text.strong { fill: var(--text-primary); font-weight: 600; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--text-primary); color: var(--surface-1);
+    font-size: 13px; padding: 6px 9px; border-radius: 6px; white-space: nowrap; display: none;
+    transform: translate(-50%, -120%); font-variant-numeric: tabular-nums;
+  }
+  details { margin-top: 8px; font-size: 13px; color: var(--text-secondary); }
+  summary { cursor: pointer; padding: 4px 0; }
+  table { border-collapse: collapse; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 3px 14px 3px 0; }
+  th { font-weight: 600; color: var(--text-primary); }
+  .settings { color: var(--text-secondary); font-size: 13px; line-height: 1.7; }
+  .settings b { color: var(--text-primary); font-weight: 600; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <h1>How long does a run take?</h1>
+  <p class="sub">The bot played <span id="nRuns"></span> full games of All-In Anaconda on the 20 × 20 map, each until the 1,000,000 Debt was cleared. A real player collects more slowly and crashes more often than the bot, so human runs will be longer.</p>
+
+  <div class="tiles">
+    <div class="tile"><div class="label">Median run</div><div class="value"><span id="tMedian"></span> <span class="unit">min</span></div></div>
+    <div class="tile"><div class="label">Fastest 10% finish within</div><div class="value"><span id="tFast"></span> <span class="unit">min</span></div></div>
+    <div class="tile"><div class="label">Slowest 10% take over</div><div class="value"><span id="tSlow"></span> <span class="unit">min</span></div></div>
+    <div class="tile"><div class="label">Median days played</div><div class="value"><span id="tDays"></span> <span class="unit">days</span></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Minutes to clear the Debt</h2>
+    <p class="note">Number of runs that finished in each 2-minute window.</p>
+    <svg id="hist" viewBox="0 0 940 320" role="img" aria-label="Histogram of minutes needed to clear the Debt"></svg>
+    <div class="tip" id="histTip"></div>
+    <details><summary>Show as a table</summary><div id="histTable"></div></details>
+  </div>
+
+  <div class="card">
+    <h2>Debt paid over time</h2>
+    <p class="note">The line is the median run. The shaded band holds the middle 80% of runs. A run that has finished counts as 1,000,000.</p>
+    <svg id="line" viewBox="0 0 940 340" role="img" aria-label="Debt paid over time, median and middle 80 percent of runs"></svg>
+    <div class="tip" id="lineTip"></div>
+    <details><summary>Show as a table</summary><div id="lineTable"></div></details>
+  </div>
+
+  <div class="card settings">
+    <b>Settings used for this simulation</b><br>
+    A Snake Dollar pays <b>400</b> at the start, 10% more for every 100,000 banked. Coin chance starts at <b>15%</b> a second, at most 5 coins on the map.<br>
+    A day is <b>20 apples</b>; each apple makes the snake <b>5%</b> faster. A crash restarts the day.<br>
+    Roulette: Red or Black pays <b>×2</b>, Green pays <b>×45</b>. The bot keeps the pot half the time.<br>
+    Jackpot Apple: <b>1 in 90</b> chance each second. Slot machine: coins ×<b>1.3 / 1.6 / 2</b> for the rest of the game, or coin chance +<b>3 / 6 / 9</b>.
+  </div>
+</div>
+</div>
+
+<script>
+const DATA = {"runs":[
+{"minutes":14.02,"days":30,"won":1,"banked":[4400,7600,24752,41136,55369,63355,84388,106540,150397,213746,413173,568843,614507,835512]},
+{"minutes":18.45,"days":41,"won":1,"banked":[0,2000,3600,7312,14480,17552,23696,29020,46330,51523,72295,86143,110997,196763,256314,374091,484476,978278]},
+{"minutes":25.59,"days":53,"won":1,"banked":[6000,9200,15840,26500,37316,44076,53540,62328,72468,85312,97212,123502,134212,156822,158012,169912,194902,223886,260738,321708,420978,542400,851085,851085,851085]},
+{"minutes":22.86,"days":46,"won":1,"banked":[4800,4800,10400,18720,18720,40480,72480,72480,117818,122324,142601,156119,209967,289221,322725,370637,571869,668242,668242,668242,793548,861942]},
+{"minutes":20.62,"days":41,"won":1,"banked":[2000,7200,7200,8640,181440,187072,194816,203264,226334,226334,243680,253592,258425,280652,311576,458882,556178,609692,727424,856928]},
+{"minutes":19.80,"days":41,"won":1,"banked":[3200,7040,7040,22400,37760,42880,53120,77952,93823,138809,157553,157553,198975,282799,331048,427168,595808,799858,799858]},
+{"minutes":16.08,"days":33,"won":1,"banked":[4000,9600,17040,28560,30608,30608,53136,61122,103712,126206,275407,321593,525518,551861,586985,766833]},
+{"minutes":18.31,"days":38,"won":1,"banked":[3600,8800,10800,13600,21200,34304,53272,53272,87878,140696,184488,301574,331513,386785,544891,623874,783299,916584]},
+{"minutes":16.58,"days":35,"won":1,"banked":[2400,8000,12800,15200,15200,21024,27516,35414,46662,46662,75912,99312,159444,383807,549631,925846]},
+{"minutes":21.37,"days":46,"won":1,"banked":[3200,5200,6000,7920,15920,38384,38384,68336,83312,115924,121414,136059,159491,243847,269623,288955,410099,519243,519243,654316,892232]},
+{"minutes":10.18,"days":22,"won":1,"banked":[4960,6880,6880,8800,17120,80168,187452,354785,430828,888995]},
+{"minutes":25.64,"days":57,"won":1,"banked":[3600,3600,7600,8800,15144,18524,25284,31368,33396,36100,36100,46362,47504,54356,65776,81764,92042,103236,125758,172810,375662,375662,375662,623620,940866]},
+{"minutes":18.06,"days":39,"won":1,"banked":[3200,8000,18400,20000,24952,24952,31984,31984,40774,43059,47629,98813,147363,185967,381693,485333,674149,816405]},
+{"minutes":20.92,"days":45,"won":1,"banked":[4480,10240,19328,28480,40128,46784,58432,61760,67834,415000,424504,440344,451432,463594,564940,596153,601950,693777,746833,866471]},
+{"minutes":24.33,"days":51,"won":1,"banked":[0,7040,12760,14840,17440,35110,49174,72028,87850,98398,121076,145828,175221,208480,243872,270858,302709,372783,495797,534335,714257,748451,799742,913156]},
+{"minutes":34.49,"days":74,"won":1,"banked":[1200,3904,9896,21144,38016,66136,74572,97068,97068,108316,128625,144309,183519,188747,213317,233442,244942,259317,288067,288067,303019,377035,405819,437480,478187,482710,509848,569548,569548,574523,580991,615464,766682,988874]},
+{"minutes":8.28,"days":18,"won":1,"banked":[2000,4080,49602,83352,126638,224439,288759,514881]},
+{"minutes":16.05,"days":34,"won":1,"banked":[6400,16160,20000,30240,35360,38432,60960,67104,89628,96180,96180,177440,231422,511162,686792,879982]},
+{"minutes":23.08,"days":49,"won":1,"banked":[1600,7600,17200,22320,31280,42800,49840,58160,60080,72880,74160,81980,108076,123308,141586,182762,182762,383855,469685,641402,641402,970567,970567]},
+{"minutes":20.98,"days":46,"won":1,"banked":[8680,19496,29480,51112,56104,64424,76072,76072,117332,117332,152477,160209,193715,256463,341265,401055,433941,598371,718951,821081]},
+{"minutes":18.80,"days":40,"won":1,"banked":[3200,4400,14000,36720,63856,63856,102196,120940,144370,167800,186544,209035,258517,340987,359131,477067,615776,869351]},
+{"minutes":17.25,"days":38,"won":1,"banked":[4800,8000,9600,9600,13926,33891,35222,55987,83683,83683,99262,102187,125349,162409,211825,520459,946835]},
+{"minutes":28.87,"days":62,"won":1,"banked":[4800,4800,4800,8000,10400,14400,20840,27288,32698,33780,53256,60830,75978,91126,95454,108004,132756,132756,167028,182258,200534,210584,210584,258830,258830,716633,716633,716633]},
+{"minutes":15.29,"days":32,"won":1,"banked":[5600,16000,24960,30720,38912,63488,69426,121626,181610,226598,299176,425233,621379,746949,967957]},
+{"minutes":20.79,"days":41,"won":1,"banked":[1200,6800,8000,12000,13200,21524,39100,73178,87242,110262,159285,174369,186939,186939,244761,294513,373867,412795,439555,669576]},
+{"minutes":26.20,"days":58,"won":1,"banked":[1200,2400,6000,10128,10128,18320,38800,43920,52112,59280,69520,84880,87952,94096,94096,105360,106486,110090,113694,119100,136404,165244,262130,368705,424530,646782]},
+{"minutes":16.38,"days":37,"won":1,"banked":[3200,3200,8400,16720,21200,27600,28880,40144,68284,89158,233150,351755,351755,521166,775897,950977]},
+{"minutes":21.28,"days":47,"won":1,"banked":[2000,7200,9800,15832,21656,29976,40792,43787,63752,74400,82386,82386,100106,227293,299769,299769,414614,616841,809964,970200,970200]},
+{"minutes":19.45,"days":42,"won":1,"banked":[5200,8400,10000,13120,19360,27680,29760,36000,39328,39328,42790,46252,57052,93052,167212,167212,167212,390204,733479]},
+{"minutes":25.05,"days":55,"won":1,"banked":[4000,9040,16080,20752,23248,36725,61482,61482,78522,93432,101952,169434,231668,260536,314148,373116,420288,420288,435255,435255,493629,597405,763363,841060,888545]},
+{"minutes":17.23,"days":37,"won":1,"banked":[0,6080,7360,15040,19136,33472,44223,49547,77233,84049,111313,152552,272520,319532,319532,349469,653986]},
+{"minutes":10.38,"days":23,"won":1,"banked":[10560,29248,29248,40512,58574,58574,82430,137894,291497,926759]},
+{"minutes":17.36,"days":37,"won":1,"banked":[7200,9600,13200,13200,16784,36648,46476,46476,46476,97596,112506,137342,222077,298736,339851,716973,852660]},
+{"minutes":19.74,"days":45,"won":1,"banked":[3560,9280,11360,15520,21344,29664,37984,39648,50296,57325,104951,168300,207284,271616,319865,409498,574301,671107,851935]},
+{"minutes":32.22,"days":71,"won":1,"banked":[8480,11040,18080,23200,31520,36128,42784,52768,57760,59424,60256,66080,71072,89041,95696,115130,148636,148636,154728,173004,185188,188234,243664,252374,330764,330764,345137,394006,518188,518188,721315,946225]},
+{"minutes":17.22,"days":35,"won":1,"banked":[1600,5600,11040,28192,35360,40684,48670,56925,79428,101926,125910,155604,237960,288136,404096,776463,948852]},
+{"minutes":25.34,"days":52,"won":1,"banked":[4400,8800,9200,16000,16000,24000,34400,45440,52720,59480,69360,69360,75080,83920,87248,131278,142993,173452,203911,203911,246799,372241,395239,524023,806343]},
+{"minutes":23.82,"days":50,"won":1,"banked":[1600,1600,3600,12000,14800,25200,27200,29920,42080,52576,61561,74871,82857,111608,124936,168728,221656,271906,305406,460176,566778,678078,873978]},
+{"minutes":15.48,"days":33,"won":1,"banked":[7200,8800,13040,18160,19440,22128,34250,47355,131227,158911,214279,310704,467014,635276,849273]},
+{"minutes":19.45,"days":42,"won":1,"banked":[0,3200,10240,16000,24960,24960,24960,33920,59520,59520,75904,84096,113588,143326,143326,230009,263513,263513,375013]},
+{"minutes":17.36,"days":37,"won":1,"banked":[0,13680,18360,21480,25640,37080,39160,82840,87000,89080,109880,138709,233161,233161,420995,658145,998093]},
+{"minutes":25.91,"days":54,"won":1,"banked":[4000,7200,7200,13600,14240,17824,42394,48946,58774,78430,78430,94156,121944,139248,170972,182508,220000,239032,264408,338384,448158,549991,607071,784437,853501]},
+{"minutes":19.28,"days":42,"won":1,"banked":[2400,9600,11920,14480,40080,52368,75712,126824,126824,192428,206486,268334,327092,355442,406472,517239,572124,616032,917409]},
+{"minutes":15.00,"days":32,"won":1,"banked":[5600,9600,9600,28401,28401,60345,67000,69662,85634,101076,161994,161994,191984,191984,255920]},
+{"minutes":24.84,"days":53,"won":1,"banked":[2800,4800,6400,8000,8000,9560,11120,19440,26876,31204,52844,72528,84058,88558,97333,106108,159644,256008,292813,351701,450485,575534,575534,755799]},
+{"minutes":25.29,"days":52,"won":1,"banked":[0,800,4960,4960,10080,12640,39520,47840,58080,73184,76512,91660,149864,167714,196274,225974,225974,259478,302404,395218,458100,458100,572128,694588,990825]},
+{"minutes":22.20,"days":45,"won":1,"banked":[6400,10000,18288,22448,27440,32598,43246,62287,72673,79597,88597,99847,171847,243475,277447,300095,356147,409708,409708,567560,814508,994261]},
+{"minutes":13.23,"days":28,"won":1,"banked":[3200,5760,7424,7424,7424,40652,53942,102672,248864,521609,521609,612934,862074]},
+{"minutes":18.49,"days":36,"won":1,"banked":[3920,3920,3920,25680,25680,58960,69200,77392,105040,157032,188756,211828,234032,258140,291132,348868,403300,539008]},
+{"minutes":12.62,"days":29,"won":1,"banked":[5600,13600,13600,19840,29200,29200,67604,90100,98536,145328,252236,723114]},
+{"minutes":23.96,"days":49,"won":1,"banked":[2080,5200,11440,13520,29016,34424,35776,39832,47944,53352,56732,63695,74979,107883,107883,159355,194742,339516,390125,476157,537816,655378,816533]},
+{"minutes":12.93,"days":27,"won":1,"banked":[3280,4944,11600,28658,37746,79832,124132,124132,266816,469746,616532,992651]},
+{"minutes":15.59,"days":33,"won":1,"banked":[2560,8320,14080,18560,30848,55014,69655,140371,140371,140371,197536,245520,382750,484355,671160]},
+{"minutes":21.48,"days":47,"won":1,"banked":[2800,8880,12080,14640,19760,31408,37142,64988,71540,83006,107740,113687,147193,210542,274874,348317,567547,603721,736361,882261,946457]},
+{"minutes":21.03,"days":41,"won":1,"banked":[1200,4200,8360,11480,18760,21360,27080,31240,44764,44764,66404,98864,112280,126560,153684,196986,248334,272155,462817,722942,722942]},
+{"minutes":15.61,"days":34,"won":1,"banked":[3600,6000,10000,13520,22107,33497,56897,108959,180053,196781,307697,307697,370853,617559,810617]},
+{"minutes":17.88,"days":38,"won":1,"banked":[1600,6000,8400,18000,25200,34160,52794,68766,116478,161460,176454,346640,405605,626146,751722,889858,927844]},
+{"minutes":21.99,"days":47,"won":1,"banked":[4400,11200,14800,18400,24400,25600,30240,43040,48160,59680,62880,77472,93852,122394,174306,185842,225350,225350,225350,320510,552746]},
+{"minutes":18.22,"days":40,"won":1,"banked":[4880,10128,11792,22440,32026,56260,95026,106656,149300,185852,228496,241896,309568,315465,374430,487647,630350,994524]},
+{"minutes":15.23,"days":32,"won":1,"banked":[2400,8160,10720,25568,27616,31712,40928,42976,53216,58950,89094,105453,141441,256605,600723]},
+{"minutes":21.49,"days":46,"won":1,"banked":[4800,9600,13600,17600,23200,24800,28000,28000,34400,40736,46560,56544,56544,56544,70602,70602,214904,483330,483330,690558,690558]},
+{"minutes":21.50,"days":45,"won":1,"banked":[7200,7200,9440,11000,13080,19320,21920,33360,45840,69633,82611,117219,159100,213928,213928,222639,407317,407317,663819,827067,827067]},
+{"minutes":19.74,"days":40,"won":1,"banked":[5600,5600,5600,10080,20448,28638,28638,96784,130603,130603,130603,182515,205587,237307,237307,288057,344897,362761,548551]},
+{"minutes":13.30,"days":27,"won":1,"banked":[0,8000,8000,29120,32240,32240,41890,95130,173348,231596,244160,575337,575337]},
+{"minutes":21.80,"days":46,"won":1,"banked":[4400,8400,10800,17455,21448,26772,26772,49399,65371,84005,121139,136371,155411,189679,195771,255759,304542,396534,735368,789239,789239]},
+{"minutes":17.57,"days":40,"won":1,"banked":[6400,6400,11200,15360,16920,25576,43970,63874,73998,116748,128628,159510,231568,323863,429124,491473,887243]},
+{"minutes":14.05,"days":30,"won":1,"banked":[3600,8000,9600,10952,13656,26610,40868,138549,138549,172005,215499,462819,623136,894714]},
+{"minutes":12.63,"days":26,"won":1,"banked":[0,400,2800,17520,22640,34160,34160,70768,78422,78422,243710,774261]},
+{"minutes":12.80,"days":29,"won":1,"banked":[2800,2800,4080,16880,20720,40125,89280,108942,173818,217072,399780,719110]},
+{"minutes":14.63,"days":32,"won":1,"banked":[2480,15920,28656,37807,48455,56441,85941,85941,85941,195629,226817,348611,534286,724244]},
+{"minutes":20.49,"days":44,"won":1,"banked":[5600,9600,12600,13276,18684,24768,28824,30176,36260,42344,42344,58166,58166,103861,310041,329505,446289,557617,649465,940977]},
+{"minutes":17.15,"days":38,"won":1,"banked":[2800,6000,6000,10400,14400,23600,27600,31520,51614,62262,78234,112844,213312,297760,318872,437314,554826]},
+{"minutes":19.38,"days":42,"won":1,"banked":[4400,6000,8400,14000,19840,21760,21760,31744,61492,89092,93844,96220,96220,136377,170357,213853,309549,493121,738773]},
+{"minutes":20.74,"days":44,"won":1,"banked":[2000,17360,19920,21840,26960,29520,68560,68560,104500,104500,136719,171867,207015,236013,285627,285627,356237,422354,490864,682692]},
+{"minutes":19.96,"days":45,"won":1,"banked":[2880,11840,15424,24742,38947,59647,78951,109367,163733,221447,287238,335086,374560,521930,537850,577650,651678,756750,776014]},
+{"minutes":20.03,"days":41,"won":1,"banked":[2000,6800,13200,15200,20400,26400,28000,31600,49520,49520,75120,87408,105634,126718,136090,246676,362134,573509,749141,977057]},
+{"minutes":21.45,"days":46,"won":1,"banked":[5200,8800,13600,20880,25360,40720,49680,54800,61840,85648,85648,90768,98960,98960,124520,124520,225743,332967,496263,719775,982222]},
+{"minutes":16.91,"days":32,"won":1,"banked":[0,2400,6400,18800,24052,30136,36896,50416,57176,80160,122488,146296,165640,200619,290991,349029]},
+{"minutes":14.89,"days":31,"won":1,"banked":[7040,8960,14822,26801,28532,28532,50684,112704,112704,229668,312006,462961,562591,599122]},
+{"minutes":15.71,"days":34,"won":1,"banked":[9600,12480,18240,25024,41404,54508,90544,98734,112822,138989,198965,198965,276935,397013,601555]},
+{"minutes":19.76,"days":44,"won":1,"banked":[0,0,4000,4000,31200,53600,98400,159200,163776,183452,183452,254838,254838,296718,361107,389897,449787,607887,773687]},
+{"minutes":25.86,"days":55,"won":1,"banked":[1600,4400,6800,8000,9280,11200,24640,36928,37952,67846,80950,102250,135052,135052,210028,275999,275999,275999,492581,492581,576899,576899,790514,790514,983896]},
+{"minutes":24.35,"days":48,"won":1,"banked":[0,1040,6240,17524,24960,31720,41184,41184,43821,57885,83376,83376,95682,104472,133017,169613,208823,251090,299684,359492,396500,457767,663104,993654]},
+{"minutes":18.14,"days":37,"won":1,"banked":[0,11648,11648,12480,24628,28956,38694,52542,62928,83004,83004,116232,177152,327360,443202,689184,740913,911616]},
+{"minutes":13.75,"days":29,"won":1,"banked":[108000,113930,129694,146584,161898,190730,202624,230971,301386,417498,505311,672158,865348]},
+{"minutes":14.35,"days":31,"won":1,"banked":[3200,14464,21952,21952,32600,56558,72530,123108,123108,188712,188712,386182,504112,771244]},
+{"minutes":14.27,"days":31,"won":1,"banked":[5200,8400,13280,21600,29280,32480,35552,35552,40795,129403,264349,330325,451089,451089]},
+{"minutes":9.49,"days":21,"won":1,"banked":[2000,2000,25430,68030,661995,680860,763866,805376,875504]},
+{"minutes":14.66,"days":28,"won":1,"banked":[3200,3200,11520,19840,35298,63430,74250,87234,108874,108874,141545,292610,769964,904646]},
+{"minutes":13.91,"days":31,"won":1,"banked":[5600,8800,11872,23136,23136,35935,60429,81729,115809,148050,215228,500664,610254]},
+{"minutes":14.75,"days":32,"won":1,"banked":[7200,13600,16000,16000,25360,40960,63840,80480,123080,123080,196292,445682,445682,653242]},
+{"minutes":20.76,"days":45,"won":1,"banked":[7448,12858,20432,35580,40990,47482,49646,52892,55056,64794,72368,72368,97568,127448,210602,219313,320363,397018,504335,734367]},
+{"minutes":15.07,"days":32,"won":1,"banked":[0,2120,14600,27912,37064,52372,52372,86716,117874,705538,739258,772978,866388,915731,956541]},
+{"minutes":14.20,"days":31,"won":1,"banked":[4000,15600,18480,27081,41724,67284,133314,152058,229288,268878,415344,590970,654194,997301]},
+{"minutes":24.80,"days":52,"won":1,"banked":[2800,5360,7920,17520,25840,25840,26480,29040,33520,42480,48880,56048,66696,82668,91985,97697,113672,136438,277986,355844,531788,569468,630698,970166]},
+{"minutes":19.85,"days":42,"won":1,"banked":[3200,4000,7280,11120,16880,16880,20080,30320,42608,44656,44656,47728,68246,89214,165042,165042,318594,399878,636760]},
+{"minutes":19.04,"days":44,"won":1,"banked":[8400,10640,15760,19600,22800,33040,43280,43280,48400,58640,64578,94824,133590,188418,296996,502844,639836,715181,908563]},
+{"minutes":21.67,"days":45,"won":1,"banked":[7600,12000,19040,24800,28640,34144,62276,80670,93654,109450,119350,149050,198550,257445,309705,348033,376779,499427,531047,638869,710290]},
+{"minutes":18.99,"days":38,"won":1,"banked":[0,8800,8800,10400,16400,19600,34320,38800,51576,67806,85118,95938,114613,134413,154213,227768,332303,479871]},
+{"minutes":14.94,"days":31,"won":1,"banked":[4400,10000,12600,16188,23220,23220,38686,38686,134294,134294,155206,249310,322918,875268]}
+]};
+
+const runs = DATA.runs;
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const NS = "http://www.w3.org/2000/svg";
+function el(parent, name, attrs, text) {
+  const node = document.createElementNS(NS, name);
+  for (const key in attrs) node.setAttribute(key, attrs[key]);
+  if (text !== undefined) node.textContent = text;
+  parent.appendChild(node);
+  return node;
+}
+// The value below which `p` (0 to 1) of the sorted list falls.
+function quantile(sorted, p) {
+  const pos = (sorted.length - 1) * p;
+  const low = Math.floor(pos), high = Math.ceil(pos);
+  return sorted[low] + (sorted[high] - sorted[low]) * (pos - low);
+}
+
+// ----- Stat tiles -----
+const minutes = runs.map(r => r.minutes).sort((a, b) => a - b);
+const days = runs.map(r => r.days).sort((a, b) => a - b);
+const median = quantile(minutes, 0.5);
+document.getElementById("nRuns").textContent = runs.length;
+document.getElementById("tMedian").textContent = median.toFixed(1);
+document.getElementById("tFast").textContent = quantile(minutes, 0.1).toFixed(1);
+document.getElementById("tSlow").textContent = quantile(minutes, 0.9).toFixed(1);
+document.getElementById("tDays").textContent = Math.round(quantile(days, 0.5));
+
+// ----- Histogram -----
+(function () {
+  const svg = document.getElementById("hist"), tip = document.getElementById("histTip");
+  const W = 940, H = 320, left = 44, right = 16, top = 26, bottom = 44;
+  const binSize = 2;
+  const lastBin = Math.ceil(minutes[minutes.length - 1] / binSize);
+  const firstBin = Math.floor(minutes[0] / binSize);
+  const counts = [];
+  for (let b = firstBin; b < lastBin; b++) counts.push({ from: b * binSize, count: 0 });
+  minutes.forEach(m => counts[Math.min(Math.floor(m / binSize), lastBin - 1) - firstBin].count++);
+  const maxCount = Math.max(...counts.map(c => c.count));
+  const yMax = Math.ceil(maxCount / 5) * 5;
+  const x0 = firstBin * binSize, x1 = lastBin * binSize;
+  const x = v => left + (v - x0) / (x1 - x0) * (W - left - right);
+  const y = v => H - bottom - v / yMax * (H - top - bottom);
+
+  for (let t = 0; t <= yMax; t += 5) {
+    el(svg, "line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: "var(--grid)" });
+    el(svg, "text", { x: left - 8, y: y(t) + 4, "text-anchor": "end" }, t);
+  }
+  counts.forEach(c => {
+    const bx = x(c.from) + 1, bw = x(c.from + binSize) - x(c.from) - 2;
+    const by = y(c.count), bh = y(0) - by;
+    if (c.count > 0) {
+      el(svg, "path", { fill: "var(--series-1)",
+        d: `M${bx},${by + bh} V${by + 4} Q${bx},${by} ${bx + 4},${by} H${bx + bw - 4} Q${bx + bw},${by} ${bx + bw},${by + 4} V${by + bh} Z` });
+    }
+    const hit = el(svg, "rect", { x: x(c.from), y: top, width: x(c.from + binSize) - x(c.from), height: H - top - bottom, fill: "transparent" });
+    hit.addEventListener("mousemove", () => {
+      tip.style.display = "block";
+      tip.style.left = (svg.getBoundingClientRect().left - svg.parentNode.getBoundingClientRect().left + (bx + bw / 2) / W * svg.clientWidth) + "px";
+      tip.style.top = (svg.offsetTop + by / H * svg.clientHeight) + "px";
+      tip.textContent = `${c.from}–${c.from + binSize} min: ${c.count} run${c.count === 1 ? "" : "s"}`;
+    });
+    hit.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+  });
+  for (let t = x0; t <= x1; t += binSize * 2) el(svg, "text", { x: x(t), y: H - bottom + 18, "text-anchor": "middle" }, t);
+  el(svg, "text", { x: (left + W - right) / 2, y: H - 6, "text-anchor": "middle" }, "Minutes");
+  el(svg, "text", { x: left - 8, y: 12, "text-anchor": "end" }, "Runs");
+  // The median marker.
+  el(svg, "line", { x1: x(median), x2: x(median), y1: top - 4, y2: y(0), stroke: "var(--text-primary)", "stroke-width": 1.5, "stroke-dasharray": "4 4" });
+  el(svg, "text", { x: x(median) + 6, y: top + 2, class: "strong" }, `Median ${median.toFixed(1)} min`);
+
+  let html = "<table><tr><th>Minutes</th><th>Runs</th></tr>";
+  counts.forEach(c => { html += `<tr><td>${c.from}–${c.from + binSize}</td><td>${c.count}</td></tr>`; });
+  document.getElementById("histTable").innerHTML = html + "</table>";
+})();
+
+// ----- Debt paid over time -----
+(function () {
+  const svg = document.getElementById("line"), tip = document.getElementById("lineTip");
+  const W = 940, H = 340, left = 76, right = 96, top = 22, bottom = 44;
+  const goal = 1000000;
+  const lastMinute = Math.ceil(quantile(minutes, 0.9)) + 1;
+  const rows = [];
+  for (let m = 0; m <= lastMinute; m++) {
+    const values = runs.map(r => {
+      if (m === 0) return 0;
+      if (m - 1 < r.banked.length) return Math.min(r.banked[m - 1], goal);
+      return goal;  // This run had already cleared the Debt.
+    }).sort((a, b) => a - b);
+    rows.push({ minute: m, low: quantile(values, 0.1), mid: quantile(values, 0.5), high: quantile(values, 0.9) });
+  }
+  const x = v => left + v / lastMinute * (W - left - right);
+  const y = v => H - bottom - v / goal * (H - top - bottom);
+
+  for (let t = 0; t <= goal; t += 250000) {
+    el(svg, "line", { x1: left, x2: W - right, y1: y(t), y2: y(t), stroke: "var(--grid)" });
+    el(svg, "text", { x: left - 8, y: y(t) + 4, "text-anchor": "end" }, fmt(t));
+  }
+  for (let t = 0; t <= lastMinute; t += 5) el(svg, "text", { x: x(t), y: H - bottom + 18, "text-anchor": "middle" }, t);
+  el(svg, "text", { x: (left + W - right) / 2, y: H - 6, "text-anchor": "middle" }, "Minutes played");
+
+  let band = rows.map((r, i) => `${i ? "L" : "M"}${x(r.minute)},${y(r.high)}`).join(" ");
+  for (let i = rows.length - 1; i >= 0; i--) band += ` L${x(rows[i].minute)},${y(rows[i].low)}`;
+  el(svg, "path", { d: band + " Z", fill: "var(--band)" });
+  el(svg, "path", { d: rows.map((r, i) => `${i ? "L" : "M"}${x(r.minute)},${y(r.mid)}`).join(" "), fill: "none", stroke: "var(--series-1)", "stroke-width": 2, "stroke-linejoin": "round" });
+
+  // The goal line and direct labels.
+  el(svg, "line", { x1: left, x2: W - right, y1: y(goal), y2: y(goal), stroke: "var(--ref)", "stroke-width": 1.5, "stroke-dasharray": "5 4" });
+  el(svg, "text", { x: W - right + 8, y: y(goal) + 4, class: "strong" }, "Debt cleared");
+  const lastRow = rows[rows.length - 1];
+  el(svg, "text", { x: W - right + 8, y: Math.max(y(lastRow.mid) + 4, y(goal) + 22), class: "strong" }, "Median run");
+
+  const cross = el(svg, "line", { y1: top, y2: H - bottom, stroke: "var(--text-secondary)", "stroke-width": 1, visibility: "hidden" });
+  const dot = el(svg, "circle", { r: 5, fill: "var(--series-1)", stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" });
+  const hit = el(svg, "rect", { x: left, y: top, width: W - left - right, height: H - top - bottom, fill: "transparent" });
+  hit.addEventListener("mousemove", event => {
+    const box = svg.getBoundingClientRect();
+    const px = (event.clientX - box.left) / box.width * W;
+    const m = Math.max(0, Math.min(lastMinute, Math.round((px - left) / (W - left - right) * lastMinute)));
+    const r = rows[m];
+    cross.setAttribute("x1", x(m)); cross.setAttribute("x2", x(m)); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(m)); dot.setAttribute("cy", y(r.mid)); dot.setAttribute("visibility", "visible");
+    tip.style.display = "block";
+    tip.style.left = (box.left - svg.parentNode.getBoundingClientRect().left + x(m) / W * box.width) + "px";
+    tip.style.top = (svg.offsetTop + y(r.mid) / H * box.height) + "px";
+    tip.textContent = `Minute ${m}: median ${fmt(r.mid)} (middle 80%: ${fmt(r.low)} to ${fmt(r.high)})`;
+  });
+  hit.addEventListener("mouseleave", () => {
+    tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden");
+  });
+
+  let html = "<table><tr><th>Minute</th><th>Lowest 10%</th><th>Median</th><th>Highest 10%</th></tr>";
+  rows.forEach(r => { html += `<tr><td>${r.minute}</td><td>${fmt(r.low)}</td><td>${fmt(r.mid)}</td><td>${fmt(r.high)}</td></tr>`; });
+  document.getElementById("lineTable").innerHTML = html + "</table>";
+})();
+</script>
+</body>
+</html>

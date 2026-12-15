@@ -7,66 +7,63 @@
 #pragma once
 
 // A namespace groups names together: outside this block the values are
-// written as config::kStartLength and so on.
+// written as config::startLength and so on.
 // `constexpr` means the value is fixed when the program is compiled.
 namespace config {
 
 // --- Snake ---
-constexpr int kStartLength = 3;     // Segments at the start of a game.
-constexpr int kMinSnakeLength = 2;  // Shrinking never goes below this.
+constexpr int startLength = 3;  // Segments at the start of a game and of every round.
 
 // --- Item spawning ---
-constexpr float kBoosterSpawnInterval = 4.0f;  // A new booster is tried this often.
-constexpr float kBoosterLifetime = 12.0f;      // An uneaten booster disappears after this.
-constexpr int kMaxBoosters = 4;                // Most boosters on the map at once.
-constexpr float kXpSpawnInterval = 9.0f;       // A new VIP Point is tried this often.
-constexpr float kXpLifetime = 12.0f;           // An uneaten VIP Point disappears after this.
-constexpr int kVipPointPercent = 1;             // Each VIP Point adds this to the Percentage.
+constexpr float boosterSpawnInterval = 4.0f;  // A new booster is tried this often.
+constexpr float boosterLifetime = 12.0f;      // An uneaten booster disappears after this.
+constexpr int maxBoosters = 4;                // Most boosters on the map at once.
 
 // --- Booster effects ---
-constexpr float kSpeedDuration = 6.0f;    // Hot Streak and Cold Feet.
-constexpr float kSpeedUpFactor = 0.6f;    // Multiplies the time between steps.
-constexpr float kSpeedDownFactor = 1.6f;  // Same: above 1 means slower.
-constexpr float kReverseDuration = 6.0f;  // Crooked Dealer.
-constexpr float kProtectionDuration = 15.0f;   // Tarnished Chip.
-constexpr float kRespawnInvincibility = 3.0f;  // Cannot crash right after a respawn.
-constexpr float kMagnetDuration = 8.0f;   // Chip Magnet.
-constexpr int kMagnetRadius = 3;          // Manhattan distance to any segment.
-constexpr int kPortalBaseDistance = 4;    // Plus half the snake's length.
+constexpr float speedDuration = 6.0f;    // Hot Streak and Cold Feet.
+constexpr float speedUpFactor = 0.6f;    // Multiplies the time between steps.
+constexpr float speedDownFactor = 1.6f;  // Same: above 1 means slower.
+constexpr float reverseDuration = 6.0f;  // Crooked Dealer.
+constexpr float protectionDuration = 15.0f;   // Tarnished Chip.
+constexpr float respawnInvincibility = 3.0f;  // Cannot crash right after a respawn.
+constexpr float magnetDuration = 8.0f;   // Chip Magnet.
+constexpr int magnetRadius = 3;          // Manhattan distance to any segment.
+constexpr int portalBaseDistance = 4;    // Plus half the snake's length.
 
 // --- The Debt (Freeplay) ---
-constexpr int kDebt = 1000000;           // Snake Dollars needed to win.
-constexpr int kDebtTiers = 10;           // The Debt is split into ten equal parts.
-constexpr int kDebtTierSize = kDebt / kDebtTiers;  // 100,000 Snake Dollars each.
-constexpr float kBaseCoinWorth = 800.0f;  // A coin in tier 0 at coin value x1.
-constexpr float kCoinWorthGrowth = 1.1f;   // Per Debt tier.
+constexpr int debt = 1000000;           // Snake Dollars needed to win.
+constexpr int debtTiers = 10;           // The Debt is split into ten equal parts.
+constexpr int debtTierSize = debt / debtTiers;  // 100,000 Snake Dollars each.
+constexpr float baseCoinWorth = 400.0f;  // A coin in tier 0 at coin value x1.
+constexpr float coinWorthGrowth = 1.1f;   // Per Debt tier.
 
 // --- Rounds and the roulette wheel ---
 // The numbers come from the balance model (tools/balance_sim.cpp), tuned for
 // a run of about 22 minutes.
-constexpr int kApplesPerRound = 20;      // A round ends after this many normal apples.
-constexpr float kColorPayout = 2.5f;     // Red or Black multiplies the round's money.
-constexpr float kGreenPayout = 45.0f;    // So does the single green 0.
-constexpr int kCrashRoundDivisor = 2;    // A crash costs half of the round's unbanked money.
+constexpr int applesPerRound = 20;      // A round ends after this many normal apples.
+constexpr float appleSpeedGain = 0.05f;  // Each apple eaten this round makes the snake 5% faster.
+constexpr float colorPayout = 2.0f;     // Red or Black multiplies the round's money.
+constexpr float greenPayout = 45.0f;    // So does the single green 0.
 
 // --- Jackpot Apples and the slot machine ---
-constexpr int kApplesPerJackpot = 10;       // A Jackpot Apple appears after this many normal apples.
+constexpr float jackpotSpawnChance = 1.0f / 90.0f;  // Rolled once a second: about one Jackpot Apple every 90 s.
 
 // The Percentage: the chance that a new Snake Dollar appears, rolled once
-// every kCoinSpawnInterval seconds. The slot machine can raise it.
-constexpr int kStartPercentage = 30;
-constexpr float kCoinSpawnInterval = 1.0f;  // Seconds between two rolls.
-constexpr int kMaxCoinsOnMap = 5;           // No new Snake Dollar appears above this.
+// every coinSpawnInterval seconds. The slot machine can raise it.
+constexpr int startPercentage = 15;
+constexpr float coinSpawnInterval = 1.0f;  // Seconds between two rolls.
+constexpr int maxCoinsOnMap = 5;           // No new Snake Dollar appears above this.
 // Every spin helps. How much depends on how many reels match.
-constexpr float kSlotSmallBoost = 1.25f;    // Next round's coin value with no match...
-constexpr float kSlotPairBoost = 1.5f;      // ...with a pair...
-constexpr float kSlotTripleBoost = 3.0f;    // ...and with three of a kind.
-constexpr int kSlotSmallPercent = 5;        // Percentage points gained with no match...
-constexpr int kSlotPairPercent = 10;        // ...with a pair...
-constexpr int kSlotTriplePercent = 25;      // ...and with three of a kind.
-constexpr int kMaxPercentage = 100;         // The Percentage never goes above this.
+constexpr float slotSmallBoost = 1.3f;     // Coins pay this much more with no match...
+constexpr float slotPairBoost = 1.6f;      // ...with a pair...
+constexpr float slotTripleBoost = 2.0f;    // ...and with three of a kind.
+constexpr float maxCoinBoost = 1000.0f;    // The boosts multiply up to this and no further.
+constexpr int slotSmallPercent = 3;        // Percentage points gained with no match...
+constexpr int slotPairPercent = 6;         // ...with a pair...
+constexpr int slotTriplePercent = 9;       // ...and with three of a kind.
+constexpr int maxPercentage = 100;         // The Percentage never goes above this.
 
 // --- Messages ---
-constexpr float kAnnouncementDuration = 2.5f;  // How long a message stays on screen.
+constexpr float announcementDuration = 2.5f;  // How long a message stays on screen.
 
 }  // namespace config

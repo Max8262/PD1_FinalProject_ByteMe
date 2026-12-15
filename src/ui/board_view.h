@@ -1,5 +1,7 @@
 // board_view.h
-// Draws the playfield: map cells, items and the snake. The game
+// <AI assisted>
+// Draws the playfield: map cells, items, the snake, the coloured frame shown
+// while effects run and the big message text. The game
 // logic (src/core) only stores grid positions; the functions here turn them
 // into pixels. The map maker reuses some of them to draw its canvas.
 //
@@ -34,8 +36,12 @@ bool cellAtPoint(const BoardLayout& layout, const GameMap& map, Vector2 point, V
 // Draws only the map's cells (also used by the map maker).
 void drawMapCells(const GameMap& map, const BoardLayout& layout);
 
-// Draws one item icon inside `cell` (also used by the HUD legend).
+// Draws one item icon inside `cell` (also used by the intro page).
 void drawItemIcon(ItemType type, Rectangle cell);
+
+// The colour that stands for an effect: on the frame round the board and on
+// its countdown bar in the side panel. It matches the item that gives it.
+Color effectColor(EffectType type);
 
 // Draws a whole game inside `area`.
 void drawBoard(const Game& game, Rectangle area);

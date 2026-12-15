@@ -4,7 +4,6 @@
 #   make run      build and start the game
 #   make test     build and run the headless game-logic tests
 #   make playtest let a bot play every mode and print a report (GAMES=5 per setup)
-#   make balance  run the balance model of the proposed round/roulette/slot system
 #   make web      build the browser version into build/web (needs emscripten)
 #   make clean    delete everything that was built
 #
@@ -45,7 +44,7 @@ PLAYTEST_BIN := $(BUILD)/playtest
 # Games the playtest bot plays per setup:  make playtest GAMES=20
 GAMES ?= 5
 
-.PHONY: all run test playtest balance web clean
+.PHONY: all run test playtest web clean
 
 all: $(TARGET)
 
@@ -79,16 +78,6 @@ $(PLAYTEST_BIN): $(BUILD)/tools/playtest.o $(CORE_LIB)
 
 playtest: $(PLAYTEST_BIN)
 	./$(PLAYTEST_BIN) $(GAMES)
-
-# The balance model stands alone: it uses none of the game's code.
-$(BUILD)/balance_sim: $(BUILD)/tools/balance_sim.o
-	$(CXX) $^ -o $@
-
-# Target median run length in minutes:  make balance MINUTES=30
-MINUTES ?= 22
-
-balance: $(BUILD)/balance_sim
-	./$(BUILD)/balance_sim $(MINUTES)
 
 web:
 	@mkdir -p $(BUILD)/web

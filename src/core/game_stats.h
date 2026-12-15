@@ -10,36 +10,33 @@
 #include "core/item.h"
 
 // What the snake crashed into. `enum class` = a type with a fixed list of
-// named values, written as DeathCause::Wall and so on.
-enum class DeathCause { None, OffMap, Wall, OwnBody };
+// named values, written as CrashCause::OffMap and so on.
+enum class CrashCause { OffMap, OwnBody };
 
-// Number of death causes, used as an array size. Enum values are numbered
+// Number of crash causes, used as an array size. Enum values are numbered
 // from 0, so the last one plus 1 is the count; `static_cast<int>(...)`
 // turns the enum value into that number. OwnBody must stay the last entry.
-inline constexpr int kDeathCauseCount = static_cast<int>(DeathCause::OwnBody) + 1;
+inline constexpr int crashCauseCount = static_cast<int>(CrashCause::OwnBody) + 1;
 
-// The cause as text, for the playtest report.
-const char* deathCauseName(DeathCause cause);
 
 // A struct is a group of variables. `= 0` and `= {}` make every counter
 // start at zero.
 struct GameStats {
-  int itemsCollected[kItemTypeCount] = {};      // Indexed by ItemType.
+  int itemsCollected[itemTypeCount] = {};      // Indexed by ItemType.
 
-  int magnetAbsorbed = 0;      // Items pulled in by the magnet.
+  int magnetAbsorbed = 0;      // Snake Dollars pulled in by the magnet.
   int portalTrips = 0;         // Times the snake went through a Back Door.
   int protectionRespawns = 0;  // Crashes absorbed by a Tarnished Chip.
-  int crashes[kDeathCauseCount] = {};  // Freeplay crashes that cost round money, by DeathCause.
-  int invincibleBumps = 0;     // Steps blocked by a wall while invincible.
+  int crashes[crashCauseCount] = {};  // Crashes that cost round money, by CrashCause.
+  int invincibleBumps = 0;     // Steps blocked by the map edge while invincible.
 
 
-  int roundsWon[kRoundChoiceCount] = {};   // Round-end choices that banked money, by RoundChoice.
-  int roundsLost[kRoundChoiceCount] = {};  // Round-end bets that lost the round's money.
-  int slotSpins[3] = {};       // Slot machine results: no match, pair, triple.
+  int roundsWon[roundChoiceCount] = {};   // Round-end choices that banked money, by RoundChoice.
+  int roundsLost[roundChoiceCount] = {};  // Round-end bets that lost the round's money.
+  int slotSpins[slotOutcomeCount] = {};  // Slot machine results, by SlotOutcome.
 
-  DeathCause deathCause = DeathCause::None;  // Parkour: what ended the attempt.
 
-  // Adds another game's counters to these (the death cause is not summed).
+  // Adds another game's counters to these.
   // `const GameStats&` passes the other stats by reference (no copy is
   // made) and promises not to change them.
   void accumulate(const GameStats& other);

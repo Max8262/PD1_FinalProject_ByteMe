@@ -1,7 +1,8 @@
 // game.cpp
 // The rules of the game. Everything that happens while playing is decided
 // here: how the snake moves, what a crash costs, what each item does, when
-// new items appear, and how betting changes what a coin pays.
+// new items appear, when a round ends, and what the roulette wheel and the
+// slot machine do to the player's money.
 //
 // How one frame works (see Game::update):
 //   1. count down the timers (effects, item lifetimes, spawning),
@@ -16,14 +17,6 @@
 
 // Everything inside "namespace { }" can only be used in this file.
 namespace {
-
-// Translates the kind of cell the snake hit into a crash cause.
-DeathCause deathCauseFor(Cell obstacle) {
-  switch (obstacle) {
-    case Cell::Wall:      return DeathCause::Wall;
-    default:              return DeathCause::OffMap;  // Empty space outside the map.
-  }
-}
 
 // How many entries a list has, as an int. (size() returns an unsigned type,
 // which is awkward to compare with the ints used everywhere else.)
@@ -41,37 +34,20 @@ int countOf(const std::vector<Vec2i>& list) {
 // The part after the colon copies the map and the rules into this Game
 // before the body runs.
 Game::Game(const GameSetup& setup) : map_(setup.map), rules_(setup.rules) {
-  // Place the snake: on the level's start cell (Parkour) or near the centre.
-  Vec2i start;
-  if (setup.hasFixedStart) {
-    start = setup.start;
-  } else {
-    start = findSpawnCell();
-  }
-  snake_.reset(start, pickOpenDirection(start), config::kStartLength);
+  // Place the snake near the centre of the map.
+  const Vec2i start = findSpawnCell();
+  snake_.reset(start, pickOpenDirection(start), config::startLength);
 
-  // Parkour levels come with their coins already placed.
-  for (Vec2i cell : setup.fixedCoins) {
-    Item coin;
-    coin.type = ItemType::Coin;
-    coin.position = cell;
-    items_.push_back(coin);
-  }
+  percentage_ = config::startPercentage;
 
-  percentage_ = config::kStartPercentage;
+  // Start the countdown to the first booster.
+  boosterTimer_ = config::boosterSpawnInterval;
 
-  // Start the countdowns to the first booster and VIP Point.
-  boosterTimer_ = config::kBoosterSpawnInterval;
-  xpTimer_ = config::kXpSpawnInterval;
+  // The game starts with a couple of Snake Dollars already on the map.
+  for (int i = 0; i < rules_.coinsOnMap; i++) spawnItem(ItemType::Coin, false, 0.0f);
+  coinTimer_ = config::coinSpawnInterval;
 
-  // Freeplay starts with a couple of Snake Dollars already on the map.
-  // (Parkour levels bring their own coins.)
-  if (!rules_.finiteCoins) {
-    for (int i = 0; i < rules_.coinsOnMap; i++) spawnItem(ItemType::Coin, false, 0.0f);
-  }
-  coinTimer_ = config::kCoinSpawnInterval;
-
-  // Calling this with "0 seconds passed" puts the first apple on the map.
+  // Calling this with "0 seconds passed" puts the first apples on the map.
   updateSpawning(0.0f);
 }
 
@@ -105,20 +81,24 @@ RoundResult Game::chooseRound(RoundChoice choice) {
     stats_.roundsLost[choiceIndex]++;
   }
 
-  // Start the next round. A coin value won on the slot machine applies to
-  // this new round only.
+  // Start the next round.
   roundNumber_++;
+
+  // A Jackpot Apple that was not eaten goes away when the day ends.
+  removeJackpotApples();
+
   roundMoney_ = 0;
   applesThisRound_ = 0;
 
   // Every new round starts with the snake back at its original length: cut
   // segments off the tail until only the starting ones are left.
-  snake_.shrink(snake_.length(), config::kStartLength);
-  roundCoinValue_ = nextRoundCoinValue_;
-  nextRoundCoinValue_ = 1.0f;
+  snake_.shrink(snake_.length(), config::startLength);
 
   status_ = GameStatus::Running;
   checkWinCondition();  // The banked money may have paid off the Debt.
+
+  // Each round is a new day at the casino.
+  if (status_ == GameStatus::Running) announce("DAY " + std::to_string(roundNumber_));
   return result;
 }
 
@@ -132,22 +112,24 @@ SlotResult Game::spinSlot(SlotTarget target) {
 
   // A Jackpot Apple always helps. With no match the boost is small, a pair
   // gives more and three of a kind the most.
-  float valueBoost = config::kSlotSmallBoost;
-  int percentGain = config::kSlotSmallPercent;
+  float valueBoost = config::slotSmallBoost;
+  int percentGain = config::slotSmallPercent;
   if (result.outcome == SlotOutcome::Pair) {
-    valueBoost = config::kSlotPairBoost;
-    percentGain = config::kSlotPairPercent;
+    valueBoost = config::slotPairBoost;
+    percentGain = config::slotPairPercent;
   }
   if (result.outcome == SlotOutcome::Triple) {
-    valueBoost = config::kSlotTripleBoost;
-    percentGain = config::kSlotTriplePercent;
+    valueBoost = config::slotTripleBoost;
+    percentGain = config::slotTriplePercent;
   }
 
   if (target == SlotTarget::CoinValue) {
-    // Keep the better boost if one is already waiting for the next round.
-    nextRoundCoinValue_ = std::max(nextRoundCoinValue_, valueBoost);
+    // The boost works straight away, on every coin collected from now on,
+    // and it is kept for the rest of the game. Boosts multiply: x1.3 and
+    // then x1.3 again gives x1.69. std::min stops it at the maximum.
+    coinBoost_ = std::min(coinBoost_ * valueBoost, config::maxCoinBoost);
   } else {
-    percentage_ = std::min(percentage_ + percentGain, config::kMaxPercentage);
+    percentage_ = std::min(percentage_ + percentGain, config::maxPercentage);
   }
 
   status_ = GameStatus::Running;
@@ -162,7 +144,7 @@ SlotResult Game::spinSlot(SlotTarget target) {
 // 1/60 of a second).
 void Game::update(float dt) {
   // Nothing moves while a gambling screen is open, or after the game has
-  // been won or lost.
+  // been won.
   if (status_ != GameStatus::Running) return;
 
   // Clocks.
@@ -188,8 +170,15 @@ void Game::update(float dt) {
 // a faster snake.
 float Game::currentMoveInterval() const {
   float interval = rules_.moveInterval;
-  if (effects_.active(EffectType::SpeedUp)) interval *= config::kSpeedUpFactor;
-  if (effects_.active(EffectType::SpeedDown)) interval *= config::kSpeedDownFactor;
+
+  // Every apple eaten this round makes the snake 5% faster than it was: the
+  // wait between moves is divided by 1.05 once per apple.
+  for (int apple = 0; apple < applesThisRound_; apple++) {
+    interval /= 1.0f + config::appleSpeedGain;
+  }
+
+  if (effects_.active(EffectType::SpeedUp)) interval *= config::speedUpFactor;
+  if (effects_.active(EffectType::SpeedDown)) interval *= config::speedDownFactor;
   return interval;
 }
 
@@ -199,15 +188,14 @@ void Game::step() {
   const Vec2i next = snake_.nextHeadPosition();   // The cell the head is about to enter.
   const bool invincible = effects_.active(EffectType::Invincible);
 
-  // 1. Is the way blocked by a wall or the edge of the map?
+  // 1. Is the next cell outside the map?
   if (!map_.isWalkable(next)) {
-    const Cell obstacle = map_.at(next);
     if (invincible) {
       // An invincible snake just stops and waits for the player to turn.
       stats_.invincibleBumps++;
       return;
     } else {
-      handleFatalCollision(deathCauseFor(obstacle));
+      handleCrash(CrashCause::OffMap);
       return;
     }
   }
@@ -215,7 +203,7 @@ void Game::step() {
   // 2. Move, then check whether the head ran into the snake's own body.
   snake_.advanceTo(next);
   if (snake_.headHitsBody() && !invincible) {
-    handleFatalCollision(DeathCause::OwnBody);
+    handleCrash(CrashCause::OwnBody);
     return;
   }
 
@@ -224,38 +212,35 @@ void Game::step() {
   if (itemIndex >= 0) collectItem(itemIndex);
 
   // 4. With a Chip Magnet, nearby coins fly to the snake as well.
-  if (effects_.active(EffectType::Magnet)) attractNearbyFood();
-
-  checkWinCondition();
+  if (effects_.active(EffectType::Magnet)) attractNearbyCoins();
 }
 
-// The snake crashed. What that costs depends on the mode and on whether a
-// Tarnished Chip is active.
-void Game::handleFatalCollision(DeathCause cause) {
+// The snake crashed. That never ends the run; what it costs depends on
+// whether a Tarnished Chip is active.
+void Game::handleCrash(CrashCause cause) {
   // A Tarnished Chip absorbs the crash completely and is used up.
   if (effects_.active(EffectType::Protection)) {
     effects_.clear(EffectType::Protection);
     stats_.protectionRespawns++;
     respawnAtCenter();
-    announce("The Tarnished Chip saved you!");
+    announce("SAVED!");
     return;
   }
 
-  // Freeplay: a crash does not end the run. It costs half of the money
-  // collected this round (banked money is safe), and the snake starts again
-  // from the centre.
-  if (rules_.casino) {
-    const int lost = roundMoney_ / config::kCrashRoundDivisor;
-    roundMoney_ -= lost;
-    stats_.crashes[static_cast<int>(cause)]++;
-    respawnAtCenter();
-    announce("Crashed! Lost " + std::to_string(lost) + " Snake Dollars");
-    return;
-  }
+  // Otherwise the day starts over. The pot of this round is lost (banked money
+  // is safe), the snake is back to its original length at the centre of the
+  // map, and the apple count goes back to zero.
+  const int lost = roundMoney_;
+  roundMoney_ = 0;
+  stats_.crashes[static_cast<int>(cause)]++;
+  snake_.shrink(snake_.length(), config::startLength);
+  applesThisRound_ = 0;
+  removeJackpotApples();  // An uneaten Jackpot Apple is lost too.
+  respawnAtCenter();
 
-  // Parkour: a crash ends the attempt.
-  stats_.deathCause = cause;
-  status_ = GameStatus::Lost;
+  // Remember the crash so the screen can go black and show what it cost.
+  crashCount_++;
+  lastCrashLoss_ = lost;
 }
 
 // Puts the snake back on the centre of the map, keeping its length, with a
@@ -263,20 +248,13 @@ void Game::handleFatalCollision(DeathCause cause) {
 void Game::respawnAtCenter() {
   const Vec2i spawn = findSpawnCell();
   snake_.reset(spawn, pickOpenDirection(spawn), snake_.length());
-  effects_.start(EffectType::Invincible, config::kRespawnInvincibility);
+  effects_.start(EffectType::Invincible, config::respawnInvincibility);
 }
 
-// Ends the game with a win when the mode's goal has been reached.
+// Ends the game with a win once the Debt has been paid off.
 void Game::checkWinCondition() {
   if (status_ != GameStatus::Running) return;
-
-  bool won;
-  if (rules_.finiteCoins) {
-    won = coinsLeft() == 0;              // Parkour: every coin eaten.
-  } else {
-    won = score_ >= rules_.goalScore;    // Freeplay: the Debt is paid.
-  }
-  if (won) status_ = GameStatus::Won;
+  if (score_ >= rules_.goalScore) status_ = GameStatus::Won;
 }
 
 // ===========================================================================
@@ -347,17 +325,17 @@ bool Game::spawnItem(ItemType type, bool expires, float lifetime) {
 // Puts one random booster on the map.
 void Game::spawnRandomBooster() {
   // "static const" means this list is created once and never changes.
-  static const ItemType kBoosterTypes[] = {
+  static const ItemType boosterTypes[] = {
       ItemType::SpeedUp,       ItemType::SpeedDown,  ItemType::ReverseControl,
       ItemType::HeadInversion, ItemType::Protection, ItemType::Portal,
       ItemType::Magnet};
-  const ItemType type = kBoosterTypes[randomInt(0, 6)];  // 7 types: index 0 to 6.
+  const ItemType type = boosterTypes[randomInt(0, 6)];  // 7 types: index 0 to 6.
 
   if (type == ItemType::Portal) {
     // Back Doors come in pairs, and only one pair exists at a time.
     if (countItems(ItemType::Portal) == 0) spawnPortalPair();
   } else {
-    spawnItem(type, true, config::kBoosterLifetime);
+    spawnItem(type, true, config::boosterLifetime);
   }
 }
 
@@ -368,7 +346,7 @@ void Game::addPortal(Vec2i position, int linkId) {
   portal.type = ItemType::Portal;
   portal.position = position;
   portal.expires = true;
-  portal.lifetime = config::kBoosterLifetime;
+  portal.lifetime = config::boosterLifetime;
   portal.linkId = linkId;
   items_.push_back(portal);
 }
@@ -382,7 +360,7 @@ void Game::spawnPortalPair() {
   // The two must be at least this many steps apart. A longer snake needs a
   // bigger gap. The limit of (width + height) / 3 keeps this possible on
   // small maps.
-  const int wanted = config::kPortalBaseDistance + snake_.length() / 2;
+  const int wanted = config::portalBaseDistance + snake_.length() / 2;
   const int mapLimit = (map_.width() + map_.height()) / 3;
   const int minDistance = std::min(wanted, mapLimit);
 
@@ -413,9 +391,6 @@ void Game::collectItem(int index) {
     case ItemType::Apple:
       eatApple();
       break;
-    case ItemType::XpOrb:
-      gainVipPoint();
-      break;
     case ItemType::JackpotApple:
       // Open the slot machine screen.
       status_ = GameStatus::AwaitingSlotChoice;
@@ -423,54 +398,46 @@ void Game::collectItem(int index) {
     case ItemType::SpeedUp:
       // Hot Streak replaces Cold Feet rather than cancelling out with it.
       effects_.clear(EffectType::SpeedDown);
-      effects_.start(EffectType::SpeedUp, config::kSpeedDuration);
-      announce("Hot Streak: speed up!");
+      effects_.start(EffectType::SpeedUp, config::speedDuration);
+      announce("SPEED UP!");
       break;
     case ItemType::SpeedDown:
       effects_.clear(EffectType::SpeedUp);
-      effects_.start(EffectType::SpeedDown, config::kSpeedDuration);
-      announce("Cold Feet: slowed down");
+      effects_.start(EffectType::SpeedDown, config::speedDuration);
+      announce("SPEED DOWN!");
       break;
     case ItemType::ReverseControl:
-      effects_.start(EffectType::ReverseControl, config::kReverseDuration);
-      announce("Crooked Dealer: controls reversed!");
+      effects_.start(EffectType::ReverseControl, config::reverseDuration);
+      announce("INVERTED!");
       break;
     case ItemType::HeadInversion:
       snake_.reverse();  // The tail becomes the head.
-      announce("Double Cross: head and tail swapped!");
+      announce("HEAD SWAP!");
       break;
     case ItemType::Protection:
-      effects_.start(EffectType::Protection, config::kProtectionDuration);
-      announce("Tarnished Chip: protected");
+      effects_.start(EffectType::Protection, config::protectionDuration);
+      announce("PROTECTED!");
       break;
     case ItemType::Portal:
       usePortal(item.linkId);
       break;
     case ItemType::Magnet:
-      effects_.start(EffectType::Magnet, config::kMagnetDuration);
-      announce("Chip Magnet!");
+      effects_.start(EffectType::Magnet, config::magnetDuration);
+      announce("MAGNET!");
       break;
   }
 }
 
-// What the next coin is worth. In Freeplay that depends on how much of the
-// Debt is paid and on this round's coin value (see casino.h). In Parkour a
-// coin is simply one point.
+// What the next coin is worth. That depends on how much of the Debt is paid
+// and on this round's coin value (see casino.h).
 int Game::coinValue() const {
-  if (rules_.casino) return coinWorth(score_, roundCoinValue_);
-  return 1;
+  return coinWorth(score_, coinBoost_);
 }
 
 // A Snake Dollar was eaten. It only gives money; growing belongs to apples.
 void Game::collectCoin() {
-  // Parkour has no rounds: a coin is one point straight away.
-  if (!rules_.casino) {
-    score_ += coinValue();
-    return;
-  }
-
-  // Freeplay: the money goes into this round's pot, not into the bank yet.
-  // It is banked (or gambled) when the round ends; see eatApple.
+  // The money goes into this round's pot, not into the bank yet.
+  // It is banked (or gambled) when the round ends; see chooseRound.
   roundMoney_ += coinValue();
 }
 
@@ -478,29 +445,13 @@ void Game::collectCoin() {
 // game forward: every 10 bring a Jackpot Apple, and 20 end the round.
 void Game::eatApple() {
   snake_.grow(1);
-  if (!rules_.casino) return;
 
   // After 20 apples the round ends and the player must Keep or Gamble.
   applesThisRound_++;
-  if (applesThisRound_ >= config::kApplesPerRound) {
+  if (applesThisRound_ >= config::applesPerRound) {
     status_ = GameStatus::AwaitingRoundChoice;
   }
 
-  // Every 10 apples a Jackpot Apple appears. Only one can be on the map at a
-  // time; if one is still there, the count waits until it has been eaten.
-  applesTowardJackpot_++;
-  const bool enoughApples = applesTowardJackpot_ >= config::kApplesPerJackpot;
-  const bool noneOnMap = countItems(ItemType::JackpotApple) == 0;
-  if (enoughApples && noneOnMap) {
-    const bool placed = spawnItem(ItemType::JackpotApple, false, 0.0f);
-    if (placed) applesTowardJackpot_ = 0;  // Start counting towards the next one.
-  }
-}
-
-// A VIP Point was eaten: it adds a little to the Percentage.
-void Game::gainVipPoint() {
-  percentage_ += config::kVipPointPercent;
-  percentage_ = std::min(percentage_, config::kMaxPercentage);
 }
 
 // The head has just entered one Back Door of a pair (collectItem already
@@ -513,24 +464,23 @@ void Game::usePortal(int linkId) {
     snake_.moveHeadTo(items_[i].position);
     stats_.portalTrips++;
     items_.erase(items_.begin() + i);
-    announce("Whoosh!");
+    announce("TELEPORT!");
     return;
   }
 }
 
-// Chip Magnet: Snake Dollars and VIP Points close to any part of the snake
-// are collected without the head having to reach them.
-void Game::attractNearbyFood() {
+// Chip Magnet: Snake Dollars close to any part of the snake are collected
+// without the head having to reach them.
+void Game::attractNearbyCoins() {
   // Go through the list backwards: collecting an item removes it from the
   // list, and going backwards means the items still to check do not move.
   for (int i = static_cast<int>(items_.size()) - 1; i >= 0; i--) {
     const Item& item = items_[i];
-    const bool isFood = item.type == ItemType::Coin || item.type == ItemType::XpOrb;
-    if (!isFood) continue;
+    if (item.type != ItemType::Coin) continue;  // The magnet only pulls money.
 
     // Is any segment of the snake close enough?
     for (Vec2i segment : snake_.body()) {
-      if (manhattanDistance(segment, item.position) <= config::kMagnetRadius) {
+      if (manhattanDistance(segment, item.position) <= config::magnetRadius) {
         stats_.magnetAbsorbed++;
         collectItem(i);
         break;  // This item is gone; move on to the next one.
@@ -554,57 +504,58 @@ void Game::updateItemLifetimes(float dt) {
   }
 }
 
+// Takes every Jackpot Apple off the map. Used when the day ends and after a
+// crash.
+void Game::removeJackpotApples() {
+  // Backwards, so that removing an item does not skip the one after it.
+  for (int i = static_cast<int>(items_.size()) - 1; i >= 0; i--) {
+    if (items_[i].type == ItemType::JackpotApple) items_.erase(items_.begin() + i);
+  }
+}
+
 // Makes new items appear. Each kind has its own countdown.
 void Game::updateSpawning(float dt) {
-  // Snake Dollars: once a second, roll the Percentage. If the roll succeeds
-  // (and the map is not already full of them) a new one appears. Not in
-  // Parkour, where the level's coins are all there is.
-  if (!rules_.finiteCoins) {
-    coinTimer_ -= dt;
-    if (coinTimer_ <= 0.0f) {
-      coinTimer_ = config::kCoinSpawnInterval;
-      const bool roomForMore = countItems(ItemType::Coin) < config::kMaxCoinsOnMap;
-      const float spawnChance = percentage_ / 100.0f;
-      if (roomForMore && randomChance(spawnChance)) {
-        spawnItem(ItemType::Coin, false, 0.0f);
-      }
+  // Once a second two dice are rolled, one for coins and one for Jackpot
+  // Apples.
+  // Snake Dollars: roll the Percentage. If the roll succeeds
+  // (and the map is not already full of them) a new one appears.
+  coinTimer_ -= dt;
+  if (coinTimer_ <= 0.0f) {
+    coinTimer_ = config::coinSpawnInterval;
+    const bool roomForMore = countItems(ItemType::Coin) < config::maxCoinsOnMap;
+    const float spawnChance = percentage_ / 100.0f;
+    if (roomForMore && randomChance(spawnChance)) {
+      spawnItem(ItemType::Coin, false, 0.0f);
+    }
+
+    // Jackpot Apples: the same once-a-second roll, with a 1 in 90 chance, so
+    // one appears about every 90 seconds. Only one can be on the map at a
+    // time.
+    const bool noJackpotOnMap = countItems(ItemType::JackpotApple) == 0;
+    if (noJackpotOnMap && randomChance(config::jackpotSpawnChance)) {
+      spawnItem(ItemType::JackpotApple, false, 0.0f);
     }
   }
 
-  // Apples: keep a fixed number on the map too (none in Parkour).
+  // Apples: always keep the same number on the map.
   while (countItems(ItemType::Apple) < rules_.applesOnMap) {
     const bool placed = spawnItem(ItemType::Apple, false, 0.0f);
     if (!placed) break;  // The map is full.
   }
 
   // Boosters: one every few seconds, up to a maximum on the map.
-  if (rules_.boosters) {
-    boosterTimer_ -= dt;
-    if (boosterTimer_ <= 0.0f) {
-      boosterTimer_ = config::kBoosterSpawnInterval;
+  boosterTimer_ -= dt;
+  if (boosterTimer_ <= 0.0f) {
+    boosterTimer_ = config::boosterSpawnInterval;
 
-      // Everything on the map that is not a coin, apple, VIP Point or
-      // Jackpot Apple is a booster.
-      const int notBoosters = countItems(ItemType::Coin) + countItems(ItemType::Apple) +
-                              countItems(ItemType::XpOrb) +
-                              countItems(ItemType::JackpotApple);
-      const int boosters = static_cast<int>(items_.size()) - notBoosters;
-      if (boosters < config::kMaxBoosters) spawnRandomBooster();
-    }
+    // Everything on the map that is not a coin, apple or Jackpot Apple is a
+    // booster.
+    const int notBoosters = countItems(ItemType::Coin) + countItems(ItemType::Apple) +
+                            countItems(ItemType::JackpotApple);
+    const int boosters = static_cast<int>(items_.size()) - notBoosters;
+    if (boosters < config::maxBoosters) spawnRandomBooster();
   }
 
-  // (Jackpot Apples are not on a timer: eatApple makes them appear.)
-
-  // VIP Points: one every few seconds, if there is none on the map.
-  if (rules_.xpOrbs) {
-    xpTimer_ -= dt;
-    if (xpTimer_ <= 0.0f) {
-      xpTimer_ = config::kXpSpawnInterval;
-      if (countItems(ItemType::XpOrb) == 0) {
-        spawnItem(ItemType::XpOrb, true, config::kXpLifetime);
-      }
-    }
-  }
 }
 
 // ===========================================================================
@@ -641,7 +592,7 @@ Direction Game::pickOpenDirection(Vec2i from) const {
   Direction best = Direction::Right;
   int bestRun = -1;
 
-  for (Direction direction : kAllDirections) {
+  for (Direction direction : allDirections) {
     // Count how many floor cells lie in a row in this direction.
     int run = 0;
     Vec2i cell = from + toVector(direction);
@@ -657,7 +608,7 @@ Direction Game::pickOpenDirection(Vec2i from) const {
   return best;
 }
 
-// Sets the short message shown at the top of the board.
+// Sets the short message shown in big text over the board.
 void Game::announce(const std::string& text) {
   announcement_ = text;
   announcementAge_ = 0.0f;  // Restart its on-screen time.
@@ -665,5 +616,5 @@ void Game::announce(const std::string& text) {
 
 // True while the message should still be shown.
 bool Game::hasAnnouncement() const {
-  return !announcement_.empty() && announcementAge_ < config::kAnnouncementDuration;
+  return !announcement_.empty() && announcementAge_ < config::announcementDuration;
 }

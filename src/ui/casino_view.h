@@ -1,4 +1,5 @@
 // casino_view.h
+// <AI assisted>
 // Drawing for the two gambling screens: the roulette wheel shown at the end
 // of a round, and the slot machine a Jackpot Apple spins. These functions
 // only draw; App (src/app) decides when the screens open and what they show.
@@ -12,8 +13,8 @@ Color pocketPaint(PocketColor color);
 
 // Draws the wheel: 37 coloured wedges, a hub in the middle and the ball at
 // the top. `rotationDegrees` turns the wheel; the pocket that stops under
-// the ball is the winner. `shownNumber` is written in the hub (-1 = nothing).
-void drawRouletteWheel(Vector2 center, float radius, float rotationDegrees, int shownNumber);
+// the ball is the winner.
+void drawRouletteWheel(Vector2 center, float radius, float rotationDegrees);
 
 // How far the wheel must be turned so that `pocket` sits under the ball.
 float wheelRotationFor(int pocket);

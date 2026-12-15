@@ -1,5 +1,6 @@
 // item.h
-// Things lying on the map that the snake can pick up (PRD section 2).
+// Things lying on the map that the snake can pick up: Snake Dollars, apples,
+// Jackpot Apples and the boosters.
 // The Game class keeps a list of Item values and decides what each one does
 // when it is eaten.
 
@@ -14,8 +15,7 @@
 enum class ItemType {
   Coin,            // A Snake Dollar: money. It does not make the snake grow.
   Apple,           // A normal apple: grows the snake. 20 of them end a round.
-  XpOrb,           // A VIP Point; levelling up improves the betting odds.
-  JackpotApple,    // Jackpot Apple. Freeplay: eating one opens the bet menu.
+  JackpotApple,    // Jackpot Apple: eating one opens the slot machine.
   SpeedUp,         // Hot Streak (PRD 2.1)
   SpeedDown,       // Cold Feet (PRD 2.1)
   ReverseControl,  // Crooked Dealer (PRD 2.2)
@@ -29,7 +29,7 @@ enum class ItemType {
 struct Item {
   ItemType type = ItemType::Coin;
   Vec2i position;
-  bool expires = false;   // Coins stay until eaten; boosters time out.
+  bool expires = false;   // Coins and apples stay until eaten; boosters time out.
   float lifetime = 0.0f;  // Seconds left, only meaningful when `expires`.
   int linkId = 0;         // Portals with the same id lead to each other.
 };
@@ -38,7 +38,7 @@ struct Item {
 // arrays. The values of an enum are numbered from 0, so the last one plus 1
 // is the count. `static_cast<int>(...)` turns the enum value into that
 // number. Magnet must stay the last entry of ItemType.
-inline constexpr int kItemTypeCount = static_cast<int>(ItemType::Magnet) + 1;
+inline constexpr int itemTypeCount = static_cast<int>(ItemType::Magnet) + 1;
 
 // The item's name as shown on screen, for example "Snake Dollar".
 const char* itemName(ItemType type);

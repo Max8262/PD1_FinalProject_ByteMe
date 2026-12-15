@@ -1,4 +1,5 @@
 // map_editor.h
+// <AI assisted>
 // The Custom Map Maker (PRD 1.1): free draw, preset shapes, or an N x M grid.
 // The player draws the map that Freeplay is played on. App (src/app) shows
 // this screen and takes the finished map from map().
@@ -41,4 +42,5 @@ class MapEditor {
   NumberField widthField_;   // The "Width (N)" input box.
   NumberField heightField_;  // The "Height (M)" input box.
   int presetIndex_ = 0;      // The preset shape shown last; the button shows the one after it.
+  bool readyToPaint_ = false;  // False until the mouse is released after the editor opens.
 };

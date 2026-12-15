@@ -1,218 +1,142 @@
 # All-In Anaconda: PRD
 
-Dec 8, 2026
+Updated Dec 15, 2026. This describes the game as it is built.
 
 ## 1. Overview
 
-All-In Anaconda is a classic snake game where the player eats Snake Dollars for points and gambles to raise what each coin is worth. The goal is to reach 1,000,000 Snake Dollars, the Debt, in about 20 to 25 minutes.
+All-In Anaconda is a snake game where the player collects Snake Dollars in rounds and decides at the end of each round whether to keep the money or gamble it on a roulette wheel. The goal is to bank 1,000,000 Snake Dollars, the Debt, in about 30 minutes.
 
 **Story.** Salazar, an emerald boa, went all in at the All-In Anaconda casino and lost to a rival cobra's unbeatable hand. The casino's rules made him pay 1,000,000 Snake Dollars in damages and took everything he owned. Thrown out with one tarnished chip, he slithers back in to win the Debt back.
 
 **Core loop**
 
-1. Eat Snake Dollars. Each one scores its base worth times the current Coin Value.
-2. Eat a Jackpot Apple to Place a Bet.
-3. A win moves Coin Value up the ladder, and a Bad Beat moves it down.
-4. Reach 1,000,000 Snake Dollars to clear the Debt and win.
+1. Collect Snake Dollars. They go into the round's pot, not into the bank.
+2. Eat apples. The 20th apple ends the round.
+3. At the roulette wheel, Keep the pot or bet it on a colour.
+4. Whatever comes out is banked. Banked money counts toward the Debt and can never be lost.
+5. The snake goes back to its starting length and the next round begins.
+6. Bank 1,000,000 Snake Dollars to clear the Debt and win.
 
-**Fail state.** Standard snake rules apply. Hitting a wall or your own body ends the run unless a Tarnished Chip or Ace in the Coil is active.
+**No fail state.** A run cannot be lost. Crashing into the edge of the map or the snake's own body starts the day over: the round's pot is lost, the snake shrinks back to its starting length and the round's apple count goes back to zero, and the snake restarts from the center with 3 seconds of invincibility.
 
 **Game name key**
 
 | Term | Meaning |
 | --- | --- |
-| Snake Dollars | Points and coins |
-| The Debt | The 1,000,000 target score |
-| Coin Value | Multiplier on every coin, set by betting |
-| Jackpot Apple | Triggers a bet when eaten |
+| Snake Dollars | The money. Collected on the map, banked at the wheel |
+| The Debt | The 1,000,000 target |
+| Round | 20 apples, then the roulette wheel |
+| The pot | Snake Dollars collected this round and not banked yet |
+| Coin value | Multiplier on every Snake Dollar, won on the slot machine. It works at once and is kept for the rest of the game |
+| Percentage | The chance, rolled once a second, that a new Snake Dollar appears |
+| Jackpot Apple | Opens the slot machine when eaten |
 
-## 2. Pacing and balance targets
+## 2. What is on the map
 
-An average player clears the Debt in a median 22.1 minutes, and 80% of runs finish between 15.6 and 30.3 minutes. These numbers come from a Monte Carlo model of 1,500 to 3,000 runs per row. They are starting values for playtesting, not final.
+| Thing | Look | Behavior |
+| --- | --- | --- |
+| Snake Dollar | Gold `$` | Adds its worth to the pot. Does not grow the snake. Appears by chance (the Percentage), up to 5 on the map. A game starts with 2. |
+| Apple | Green `a` | Grows the snake by one and counts toward the round. Each apple eaten in a round also makes the snake 5% faster until the round ends. 3 are always on the map. |
+| Jackpot Apple | Red `J` | Opens the slot machine. Each second there is a 1 in 90 chance that one appears (about one every 90 seconds); only one can be on the map at a time. It stays until it is eaten, the round ends or the snake crashes. |
+| Boosters | See section 5 | One appears every 4 seconds, up to 4 at once. Each disappears after 12 seconds. |
 
-Every coin scores its base worth for the current Debt tier, times the Coin Value rung:
+**What a Snake Dollar is worth**
 
 ```latex
-\text{coin worth} = b_0 \cdot g^{\,k} \cdot R, \qquad b_0 = 500,\; g = 1.1,\; k = \lfloor \text{score} / 100{,}000 \rfloor,\; R \in \{1, 1.5, 2, 3, 5, 8\}
+\text{coin worth} = 400 \cdot 1.1^{\,k} \cdot v, \qquad k = \lfloor \text{banked} / 100{,}000 \rfloor
 ```
 
-Here k is the Debt tier (0 to 9) and R is the current rung of the Coin Value ladder.
+Here k is the Debt tier (0 to 9) and v is the coin value (1 until the slot machine raises it). A Snake Dollar pays 400 at the start and about 940 in the last tier.
 
-**Model assumptions**
+## 3. Rounds and the roulette wheel
 
-- Average player eats 0.30 coins per second, with a skill spread of plus or minus 15% across players.
-- A Jackpot Apple is eaten about every 30 seconds (between 18 and 42), giving about 44 bets per run.
-- Bet choices in the baseline mix are 60% Safe, 30% High Roller, 10% All-In.
-- Coin Value starts at rung 1 (×1) every run.
+A round lasts until the player has eaten 20 apples. The player controls how long that takes: collecting more Snake Dollars before the 20th apple makes a bigger pot, but also puts more at risk.
 
-**Pacing by Debt tier (average player)**
+When the round ends, the game pauses on the roulette screen. It shows the round number, the pot, a casino wheel with 37 pockets (18 red, 18 black, one green 0), and four choices:
 
-| Tier | Score range | Base coin worth | Median time at end of tier |
-| --- | --- | --- | --- |
-| 0 | 0 to 100k | 500 | 5.0 min |
-| 1 | 100k to 200k | 550 | 7.6 min |
-| 2 | 200k to 300k | 605 | 10.0 min |
-| 3 | 300k to 400k | 666 | 12.3 min |
-| 4 | 400k to 500k | 732 | 14.3 min |
-| 5 | 500k to 600k | 805 | 16.2 min |
-| 6 | 600k to 700k | 886 | 18.0 min |
-| 7 | 700k to 800k | 974 | 19.4 min |
-| 8 | 800k to 900k | 1,072 | 20.9 min |
-| 9 | 900k to 1M | 1,179 | 22.3 min |
+| Choice | Chance | Result |
+| --- | --- | --- |
+| Keep | Certain | The pot is banked as it is |
+| Red | 18 in 37 | The pot is banked ×2 |
+| Black | 18 in 37 | The pot is banked ×2 |
+| Green 0 | 1 in 37 | The pot is banked ×45 |
 
-**Outcomes by strategy and skill**
+A lost bet banks nothing: the pot is gone. Banked money is never at stake.
 
-| Case | p10 | Median | p90 |
-| --- | --- | --- | --- |
-| Mixed bets, skill spread | 15.9 | 22.5 | 31.1 |
-| Always Safe (average skill) | 15.0 | 21.5 | 31.4 |
-| Always High Roller (average skill) | 16.1 | 22.2 | 29.5 |
-| Always All-In (average skill) | 17.6 | 23.1 | 29.4 |
-| Weak player (0.20 coins/s) | 23.9 | 32.2 | 42.1 |
-| Average player (0.30 coins/s) | 15.6 | 22.1 | 30.3 |
-| Strong player (0.40 coins/s) | 11.8 | 17.1 | 24.4 |
-| Never bet (stays at ×1) | n/a | 76.0 | n/a |
+Red and Black pay ×2, the same as a real casino, so on average a bet on them loses a little (it returns about 97% of the pot). Green pays ×45, more than a real casino's ×36, so on average it returns about 122%.
 
-Times are in minutes. Two results shape the design:
+## 4. Jackpot Apple and the slot machine
 
-- Betting is required. Without it, the Debt takes about 76 minutes.
-- No bet tier dominates. The three strategy medians sit within 1.6 minutes of each other.
+Eating a Jackpot Apple pauses the game on the slot machine screen. The player picks what to spin for, then three reels stop one by one. Every spin helps; matching reels help more.
 
-**Tuning levers**
+| Reels | Coin value | Percentage |
+| --- | --- | --- |
+| No match | ×1.3 | +3 |
+| Pair | ×1.6 | +6 |
+| Three of a kind | ×2 | +9 |
 
-- Run length scales roughly with 1 / b_0. Raising b_0 by 10% shortens the median by about 2 minutes.
-- A weak player takes about 32 minutes. If that is too long, add a floor rung that rises with Debt tier, so a bad streak cannot stall a run.
+- **Coin value** multiplies every Snake Dollar collected from then on, for the rest of the game. Boosts multiply each other: x1.3 and x1.3 give x1.69.
+- **Percentage** starts at 15 and can rise to 100. It lasts for the rest of the run.
 
-## 3. Gambling system
-
-The player raises Coin Value by betting. Each bet moves the Coin Value up or down a six-rung ladder, so one bad streak cannot wipe out a run and one good streak cannot end it early.
-
-**Coin Value ladder**
-
-| Rung | 1 | 2 | 3 | 4 | 5 | 6 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Coin Value | ×1 | ×1.5 | ×2 | ×3 | ×5 | ×8 |
-
-Coin Value cannot go below rung 1 or above rung 6. A run starts at rung 1.
-
-**Place a Bet**
-
-Eating a Jackpot Apple opens the bet menu. The player picks one tier.
-
-| Bet tier | Win chance | On win | On loss (Bad Beat) | Extra cost |
-| --- | --- | --- | --- | --- |
-| Safe Bet | 55% | Up 1 rung | Down 1 rung | None |
-| High Roller | 50% | Up 2 rungs | Down 2 rungs | None |
-| All-In | 45% | Up 3 rungs | Down 3 rungs | Stakes snake length (see below) |
-
-**All-In**
-
-All-In is the High-Risk Sacrifice mechanic. The player stakes snake length as chips for a better jackpot payout. The balance model counts only the rung moves above, so the length stake and any jackpot bonus are unmodeled. Both need tuning so All-In stays near the other tiers (23.1 min median against 21.5 and 22.2).
-
-**Jackpot Apples**
-
-- Spawn about every 30 seconds, giving about 44 bets in an average run.
-- Replace the original Casino Entry apple. Their random multipliers now come from the bet result instead.
-- The player must not die while choosing. Proposed default: time slows for 3 seconds, and no input picks Safe Bet.
-
-**Snake Dollars (coins)**
-
-- A coin scores base worth times Coin Value, using the formula in section 2.
-- Base worth grows 10% per Debt tier, from 500 up to 1,179.
-
-**VIP Points**
-
-- Spawn randomly on the map.
-- Picking one up levels the player's odds up.
-- Not yet in the balance model. Suggested use: +2% win chance per level on every tier, capped at +10%.
-
-## 4. Boosters
-
-Boosters are orbs and objects that spawn on the map to add surprise. Types below are proposed, since the source left most of them unclassified.
+## 5. Boosters
 
 | Booster | Original name | Type | Effect |
 | --- | --- | --- | --- |
-| Hot Streak / Cold Feet | Speed Up / Down | Neutral | Temporarily raises or lowers snake speed. Speed strongly affects tempo and difficulty. |
-| Crooked Dealer | Reverse Control | Negative | Inverts controls: S / D / W / A move the snake up / left / down / right instead of W / A / S / D. |
-| Double Cross | Head Inversion (Percocet) | Neutral | Head and tail swap. The new head faces opposite the old tail's direction. Can end the run if it points into the body. |
-| Tarnished Chip | Protection | Positive | Protective layer for a set time. On hitting a wall or its own body, the snake respawns at the map center with 3 seconds of immortality and keeps all progress. |
-| Back Door | Portal | Neutral | Spawns as a pair of icons separated by a minimum Manhattan distance that scales with snake length. Can save the snake or trap it. |
-| Chip Magnet | Magnets | Positive | Spawns randomly. Food within a set Manhattan distance of any snake segment is pulled in and absorbed. |
+| Hot Streak / Cold Feet | Speed Up / Down | Neutral | The snake moves faster or slower for 6 seconds. |
+| Crooked Dealer | Reverse Control | Negative | Controls are flipped for 6 seconds: S / D / W / A move the snake up / left / down / right. |
+| Double Cross | Head Inversion | Neutral | Head and tail swap. The new head faces the way the old tail was pointing away from. |
+| Tarnished Chip | Protection | Positive | For 15 seconds, one crash costs nothing. |
+| Back Door | Portal | Neutral | A pair of portals placed far apart. Entering one moves the head to the other. |
+| Chip Magnet | Magnets | Positive | For 8 seconds, Snake Dollars near any part of the snake are collected. |
 
-The real drug name (Percocet) is replaced by a story name, which avoids store-rating and platform issues.
+## 6. Map system
 
-Jackpot Apples, Snake Dollars and VIP Points are defined in section 3.
+Players build their own table (map) in the Map Maker in three ways.
 
-## 5. Map system
-
-Players build their own table (map) in three ways, and the table changes mid-game so one map never gets stale.
-
-**Table builder**
-
-| Method | Name | Behavior |
-| --- | --- | --- |
-| Free draw | Draw the Table | Draw a custom shape on an open canvas. The UI is clean and intuitive, with presets for inspiration. |
-| Random shape | Shuffle | One button cycles through the existing presets. |
-| N × M grid | Custom Table | Type two numbers (N, M) to get an N × M grid. |
-
-**Dynamic table events**
-
-| Event | Behavior |
+| Method | Behavior |
 | --- | --- |
-| House Reshuffle (Sudden Transformation) | The map suddenly changes into a different shape. |
-| Roulette Spin (Sudden Rotation) | The map rotates clockwise or counterclockwise. |
-| Raise the Stakes (Scaling) | The map's length is scaled. |
+| Free draw | Left mouse draws floor, right mouse erases, on an open canvas. |
+| Preset shape | One button cycles through rectangle, ellipse, diamond, cross and ring. |
+| N × M grid | Type two numbers from 5 to 40 to get an N × M grid. |
 
-## 6. Special mechanics
+A map can be played when it has at least 20 floor cells in one connected piece. Items never appear in dead ends, where a snake could not turn around.
 
-These specs come from the original Traditional Chinese notes, with the original names kept in brackets.
+## 7. Screens
 
-**Ace in the Coil (Brief Invincibility, 短暫無敵模式)**
-
-A short invincible state in which touching the snake's own body does not cause death.
-
-**All-In (High-Risk Sacrifice, 高風險犧牲)**
-
-Defined in section 3 as the highest-risk bet tier.
-
-## 7. Game modes
-
-**Casino Floor (Freeplay)**
-
-The main mode, balanced in section 2. The original design also has Chance Apples that draw a random outcome when eaten, in two risk levels:
-
-| Apple | Outcome pool |
+| Screen | What it does |
 | --- | --- |
-| Low-risk | A random, fairly ordinary reward. |
-| High-risk | A random better reward, or a slightly worse penalty. |
+| Main menu | Freeplay, Map Maker, Quit. |
+| How to play | Shown before a game: the goal, the items and the controls. |
+| Game | The board on the left; a side panel with the Debt, the round, what a coin pays, and active effects. |
+| Roulette | End of every round (section 3). |
+| Slot machine | After a Jackpot Apple (section 4). |
 
-| Outcome tier | Effects |
+## 8. Pacing
+
+The numbers come from a bot that plays the real game rules (`make playtest`). They are starting values, not final.
+
+| Measure | Value |
 | --- | --- |
-| Small Win | Growth multiplier draw; short-term growth speed draw |
-| Big Win | Ace in the Coil; Tarnished Chip |
-| Bad Beat | Shrink multiplier draw; short-term shrink speed draw |
+| Bot, median time to clear the Debt | 20.8 minutes |
+| Bot, fastest and slowest 10% of runs | 14.1 and 27.8 minutes |
+| Bot, Snake Dollars eaten per second | 0.48 |
+| Bot, wheel bets per run | about 11 |
+| Estimated average player (0.30 Snake Dollars per second) | about 30 minutes |
 
-How these outcome pools combine with the bet tiers in section 3 is an open question.
+Run length moves opposite to what a Snake Dollar pays. Raising the starting worth from 400 shortens the run; lowering it lengthens the run.
 
-**Showdown (Comp Mode)**
+## 9. Removed from earlier versions
 
-- **Players:** the player against the Rival Cobra (the bot).
-- **Table:** cut along the diagonal into two halves, each holding only complete grid cells.
-- **Reward choice:** when a player eats a reward on their own half, they choose one of two options:
-  1. Expand their own table.
-  2. Put the reward into The Pot (the jackpot) and gamble.
+- The Coin Value ladder and the Safe Bet / High Roller / All-In bet menu. Replaced by rounds, the roulette wheel and the slot machine.
+- VIP Points.
+- Low-risk and high-risk Chance Apples.
+- Hunger, the blocks that appeared when the snake went hungry, and molting with its cloudy-eye period.
+- Dynamic map events (sudden transformation, rotation, scaling).
+- Comp mode (Showdown) and Parkour (The Dirt).
 
-**The Dirt (Parkour)**
+## 10. Open questions
 
-A mode where players practice their movement skills. No spec beyond this line yet.
-
-## 8. Open questions
-
-- [ ] **Showdown win condition.** Is it a race to the Debt, the larger score at a time limit, or something else?
-- [ ] **Bet menu.** Does time slow for 3 seconds with Safe Bet as the default, or does the game pause?
-- [ ] **All-In stake.** How much length is staked, and what jackpot bonus does a win pay? Neither is in the balance model.
-- [ ] **Outcome pools vs. bets.** Do the Casino Floor outcome pools (Small Win, Big Win, Bad Beat effects) apply on top of ladder moves, or replace them?
-- [ ] **Double Cross scope.** Head Inversion was marked "under consideration". Is it in v1?
-- [ ] **After death.** Does a lost run keep any score, or restart from 0?
-- [ ] **The Dirt.** No spec beyond a one-line description.
-- [ ] **Playtest inputs.** Confirm the model's 0.30 coins per second and one Jackpot Apple per 30 seconds against real play.
+- [ ] **Real play time.** The 30-minute figure for a person is an estimate from the bot. Measure it with real players and adjust what a Snake Dollar pays.
+- [ ] **Crash cost.** Losing the whole pot may be too harsh; real players crash far more often than the bot.
+- [ ] **Round length.** 20 apples takes the bot about a minute. A shorter round shows the wheel more often.
+- [ ] **Number font.** Numbers use the game's pixel font. A cleaner font needs a font file added to the project.

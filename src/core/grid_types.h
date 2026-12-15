@@ -38,7 +38,7 @@ enum class Direction { Up, Down, Left, Right };
 
 // All four directions, handy for "for each neighbour" loops.
 // `constexpr` means the value is fixed when the program is compiled.
-inline constexpr Direction kAllDirections[4] = {
+inline constexpr Direction allDirections[4] = {
     Direction::Up, Direction::Down, Direction::Left, Direction::Right};
 
 // The one-cell step that a direction represents. Up is {0, -1} because y

@@ -1,5 +1,6 @@
 // app.h
-// The application: owns the current screen (menu, map maker, a game) and
+// The application: owns the current screen (main menu, "How to play" page,
+// map maker, or a game with its roulette and slot machine screens) and
 // connects keyboard input to the game logic and the game logic to the UI.
 // main.cpp creates one App and calls frame() on it every frame.
 //
@@ -17,9 +18,9 @@ class App {
   // The size the screens are laid out for. The window can be any size; the
   // picture is scaled to fit it (see App::frame).
   // `static constexpr` means one fixed value shared by the whole class and
-  // known at compile time, so main.cpp can use it as App::kScreenWidth.
-  static constexpr int kScreenWidth = 1280;
-  static constexpr int kScreenHeight = 720;
+  // known at compile time, so main.cpp can use it as App::screenWidth.
+  static constexpr int screenWidth = 1280;
+  static constexpr int screenHeight = 720;
 
   // Sets up the default Freeplay map and starts on the main menu.
   App();
@@ -34,22 +35,24 @@ class App {
   // the bot (`all_in_anaconda --bot`). Players never see this.
   void watchBot();
 
+  // Frees the loaded sounds. Called once, just before the program ends.
+  void unloadSounds();
+
  private:
   // Which screen is showing. An `enum class` is a type whose only possible
   // values are the names listed, written as Screen::MainMenu and so on.
-  // "Solo" is a game in progress, either Freeplay or Parkour.
-  enum class Screen { MainMenu, MapEditor, Solo };
+  // "Solo" is a Freeplay game in progress.
+  enum class Screen { MainMenu, Intro, MapEditor, Solo };
 
   // Starting games
   void startFreeplay();
-  void startParkour(int level);
-  void restartSolo();
   void beginCountdown();
   bool isCountingDown(float dt);
 
   // One function per screen: handle input, update, draw.
   void runMainMenu();
   void runMapEditor();
+  void runIntro();
   void runSolo(float dt);
 
   // The pieces of the game screen (see app.cpp for what each one does).
@@ -64,10 +67,14 @@ class App {
   void startRoundShow(RoundChoice choice);
   void startSlotShow(SlotTarget target);
   float showLength() const;
+  float wheelRotation() const;
   void updateShow(float dt);
+  void noticeCoins();
+  bool noticeCrash();
+  void updateMusic(float dt);
   void drawRoundScreen();
   void drawSlotScreen();
-  void drawStory(Rectangle panel) const;
+  void drawStatsScreen();
 
   Screen screen_ = Screen::MainMenu;
   bool wantsToQuit_ = false;
@@ -77,12 +84,11 @@ class App {
   GameMap customMap_;  // The map Freeplay is played on; edited in the map maker.
   MapEditor editor_;
 
-  // The Freeplay or Parkour game in progress. A Game cannot be reset, so
+  // The Freeplay game in progress. A Game cannot be reset, so
   // whenever a new game starts, game_ is replaced by a fresh Game.
   // It is declared after customMap_ because members are created in the order
   // they are declared, and the first Game is built from customMap_.
   Game game_;
-  bool soloIsParkour_ = false;  // Which mode game_ is: Parkour or Freeplay.
 
   // After the player gambles, the result is known at once but shown slowly:
   // the wheel turns or the reels spin first. `showing_` says which of the
@@ -92,7 +98,28 @@ class App {
   float showTimer_ = 0.0f;
   RoundResult roundResult_;  // What the last round-end choice led to.
   SlotResult slotResult_;    // What the last slot machine spin showed.
-  int parkourLevel_ = 0;        // The Parkour course being played, counted from 0.
+
+  // Sounds, loaded when the App is created.
+  Sound betWonSound_;  // Played when a roulette bet wins.
+  Sound crashSound_;   // Played when the snake crashes and the screen goes black.
+  Sound tickSound_;    // One click, played for every pocket the spinning wheel passes.
+  Sound coinSound_;    // Played when a Snake Dollar is collected.
+  Sound celebrationSound_;  // Played once when the Debt is cleared.
+  int lastTickPocket_ = 0;  // How many pockets had passed at the last click.
+  Music music_;        // The background music of a game.
+  float musicVolume_ = 0.0f;  // 0 = silent, 1 = full volume; changed slowly to fade.
+  Music bettingMusic_;          // The music of the roulette screen.
+  float bettingVolume_ = 0.0f;  // Its loudness, faded the same way.
+  Music menuMusic_;             // The music of the main menu and the intro page.
+  float menuVolume_ = 0.0f;     // Its loudness, faded the same way.
+  Music slotMusic_;             // The music of the slot machine screen.
+  float slotVolume_ = 0.0f;     // Its loudness, faded the same way.
+
+  // After a crash the screen goes black for a moment.
+  float blackoutTimer_ = 0.0f;  // Seconds of black screen left.
+  int seenCrashes_ = 0;         // The game's crash count when it was last checked.
+  int seenCoins_ = 0;           // The coins collected when it was last checked.
+  bool celebrated_ = false;     // True once the celebration sound has played this game.
 
   // Developer testing: the bot presses the keys instead of the player.
   // Only reachable when the game was started with --bot.

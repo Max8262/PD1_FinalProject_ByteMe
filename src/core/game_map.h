@@ -1,7 +1,6 @@
 // game_map.h
-// The playfield: a 2D grid of cells that can have any shape (PRD section 1).
-// The Game class asks it what is on a cell; the map maker and the Parkour
-// levels fill it in.
+// The playfield: a 2D grid of cells that can have any shape.
+// The Game class asks it what is on a cell; the map maker fills it in.
 
 // `#pragma once`: read this header only once per .cpp file.
 #pragma once
@@ -11,11 +10,10 @@
 #include "core/grid_types.h"
 
 // What one cell of the map is. `enum class` = a type with a fixed list of
-// named values, written as Cell::Floor, Cell::Wall, ...
+// named values, written as Cell::Floor and Cell::Void
 enum class Cell {
-  Void,       // Outside the map. Deadly, drawn as empty space.
+  Void,       // Outside the map. Entering it is a crash. Drawn as empty space.
   Floor,      // Walkable.
-  Wall,       // Permanent obstacle (used by Parkour levels).
 };
 
 // Preset shapes offered by the map maker. Count is not a shape: because it
@@ -30,8 +28,8 @@ class GameMap {
   // Smallest and largest width/height the map maker allows.
   // `static constexpr` = one fixed value shared by all maps, known when the
   // program is compiled.
-  static constexpr int kMinSize = 5;
-  static constexpr int kMaxSize = 40;
+  static constexpr int minSize = 5;
+  static constexpr int maxSize = 40;
 
   // An empty 0 x 0 map. `= default` asks the compiler to write this
   // constructor for us, using the starting values given at the bottom.

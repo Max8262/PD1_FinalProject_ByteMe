@@ -1,7 +1,7 @@
 // playtest.cpp
-// A bot that plays every game mode many times without a window, checks the
+// A bot that plays Freeplay many times without a window, checks the
 // game's rules after every frame, and prints a report:
-//   - balance numbers per mode (wins, losses, how long games last),
+//   - balance numbers (wins and how long games last),
 //   - how fast the 1,000,000 Debt is cleared compared with the design doc,
 //   - a coverage checklist proving that each mechanic really happened,
 //   - any broken rule, with the seed needed to replay that exact game.
@@ -20,7 +20,6 @@
 #include <cstdlib>    // std::atoi
 #include <map>
 #include <string>
-#include <utility>    // std::pair
 #include <vector>
 
 #include "core/auto_player.h"
@@ -34,11 +33,10 @@
 namespace {
 
 // The game is advanced in steps of 1/60 of a second, like a 60 FPS window.
-const float kFrameTime = 1.0f / 60.0f;
-const float kTimeLimit = 600.0f;           // Simulated seconds before a game is cut off.
-const float kFreeplayTimeLimit = 3600.0f;  // Clearing the Debt takes much longer.
-const float kHandsOffSeconds = 60.0f;      // Length of a game that nobody steers.
-const int kMaxReportedProblems = 15;       // Keeps the report short if a lot goes wrong.
+const float frameTime = 1.0f / 60.0f;
+const float freeplayTimeLimit = 3600.0f;  // Clearing the Debt takes much longer.
+const float handsOffSeconds = 60.0f;      // Length of a game that nobody steers.
+const int maxReportedProblems = 15;       // Keeps the report short if a lot goes wrong.
 
 // ===========================================================================
 // Rule checks
@@ -50,8 +48,6 @@ const int kMaxReportedProblems = 15;       // Keeps the report short if a lot go
 // `const Game&` means we look at the caller's game without copying it and
 // promise not to change it.
 std::string findBrokenRule(const Game& game) {
-  if (game.status() == GameStatus::Lost) return "";  // A dead snake may overlap things.
-
   const GameMap& map = game.map();
   const Snake& snake = game.snake();
 
@@ -60,7 +56,7 @@ std::string findBrokenRule(const Game& game) {
   for (Vec2i segment : snake.body()) {
     if (!map.isWalkable(segment)) return "a snake segment is not on floor";
   }
-  if (snake.length() < config::kMinSnakeLength) return "the snake is shorter than allowed";
+  if (snake.length() < config::startLength) return "the snake is shorter than allowed";
 
   // The snake must be able to walk to every floor cell, so no coin can ever
   // end up somewhere it cannot be fetched.
@@ -100,7 +96,6 @@ std::string findBrokenRule(const Game& game) {
 // Everything the final report needs, collected while the games are played.
 struct Report {
   GameStats totals;                    // Every game of every mode, summed.
-  std::map<std::string, int> deaths;   // Death cause -> how often.
   std::map<std::string, int> extras;   // Coverage items that are not in GameStats.
   std::vector<std::string> problems;   // A growing list of broken-rule messages.
   int problemCount = 0;
@@ -112,16 +107,15 @@ struct Report {
     problemCount++;
     // size() is an unsigned number; static_cast<int> turns it into an int so
     // it can be compared with an int without a compiler warning.
-    if (static_cast<int>(problems.size()) < kMaxReportedProblems) {
+    if (static_cast<int>(problems.size()) < maxReportedProblems) {
       problems.push_back(where + " (seed " + std::to_string(seed) + "): " + what);
     }
   }
 
-  // Adds a finished game's counters to the totals and notes how it died.
+  // Adds a finished game's counters to the totals.
   void addGame(const Game& game) {
     gamesPlayed++;
     totals.accumulate(game.stats());
-    if (game.status() == GameStatus::Lost) deaths[deathCauseName(game.stats().deathCause)]++;
   }
 };
 
@@ -129,7 +123,6 @@ struct Report {
 struct Tally {
   int games = 0;
   int wins = 0;
-  int losses = 0;
   int timeouts = 0;       // Games still going when the time limit was reached.
   float seconds = 0.0f;   // The three sums below are divided by `games` when printed.
   int score = 0;
@@ -139,7 +132,6 @@ struct Tally {
   void add(const Game& game) {
     games++;
     if (game.status() == GameStatus::Won) wins++;
-    else if (game.status() == GameStatus::Lost) losses++;
     else timeouts++;
     seconds += game.elapsedSeconds();
     score += game.score();
@@ -159,25 +151,25 @@ struct Tally {
     // left, %5d is a whole number 5 characters wide, and %9.1f is a decimal
     // number 9 characters wide with 1 digit after the point.
     // label.c_str() hands printf the std::string as the C text it expects.
-    std::printf("  %-24s %5d %5d %6d %8d %9.1fs %9.1f %10.1f\n", label.c_str(), games, wins,
-                losses, timeouts, averageSeconds, averageScore, averageLength);
+    std::printf("  %-24s %5d %5d %8d %9.1fs %9.1f %10.1f\n", label.c_str(), games, wins,
+                timeouts, averageSeconds, averageScore, averageLength);
   }
 };
 
 // Prints a table's title and column names. The widths match Tally::print.
 void printTableHeader(const char* title) {
   std::printf("\n%s\n", title);
-  std::printf("  %-24s %5s %5s %6s %8s %10s %9s %10s\n", "setup", "games", "wins", "losses",
-              "timeouts", "avg time", "avg score", "avg length");
+  std::printf("  %-24s %5s %5s %8s %10s %9s %10s\n", "setup", "games", "wins", "timeouts",
+              "avg time", "avg score", "avg length");
 }
 
 // ===========================================================================
 // Playing games
 // ===========================================================================
 
-// True until the game is won or lost (an open gambling screen still counts as playing).
+// True until the game is won (an open gambling screen still counts as playing).
 bool isStillPlaying(const Game& game) {
-  return game.status() != GameStatus::Won && game.status() != GameStatus::Lost;
+  return game.status() != GameStatus::Won;
 }
 
 // Lets the bot play one game to the end (or to the time limit), checking the
@@ -196,7 +188,7 @@ Game playSolo(const GameSetup& setup, unsigned int seed, const std::string& wher
   while (isStillPlaying(game) && game.elapsedSeconds() < timeLimit) {
     // One frame: the bot presses its keys, then the game moves on.
     bot.play(game);
-    game.update(kFrameTime);
+    game.update(frameTime);
 
     const std::string broken = findBrokenRule(game);
     if (!broken.empty() && !reported) {
@@ -210,9 +202,9 @@ Game playSolo(const GameSetup& setup, unsigned int seed, const std::string& wher
 
 // The numbers the design doc (Thoughts/All-In Anaconda.md, section 2) expects
 // from an average player, to compare the bot's runs against.
-const float kTargetMedianMinutes = 22.1f;
-const float kTargetCoinsPerSecond = 0.30f;
-const float kTargetBetsPerRun = 10.0f;
+const float targetMedianMinutes = 22.1f;
+const float targetCoinsPerSecond = 0.30f;
+const float targetBetsPerRun = 10.0f;
 
 // Value at a given fraction of a sorted list (0.5 = the median, 0.1 = the
 // value that only a tenth of the list is below). `values` is passed without
@@ -256,7 +248,7 @@ void playFreeplay(int gamesPerSetup, unsigned int& seed, Report& report) {
       // Take the next seed for this game and move the counter on.
       const unsigned int gameSeed = seed;
       seed++;
-      const Game game = playSolo(setup, gameSeed, "Freeplay " + label, kFreeplayTimeLimit, report);
+      const Game game = playSolo(setup, gameSeed, "Freeplay " + label, freeplayTimeLimit, report);
       tally.add(game);
 
       // Coins per second for this game. std::max keeps us from dividing by
@@ -268,7 +260,7 @@ void playFreeplay(int gamesPerSetup, unsigned int& seed, Report& report) {
 
       // Count the rounds that were bet on the wheel. Choice 0 is Keep, so the
       // loop starts at 1 (Red, Black, Green). Every bet was won or lost.
-      for (int choice = 1; choice < kRoundChoiceCount; choice++) {
+      for (int choice = 1; choice < roundChoiceCount; choice++) {
         betsPerRun += stats.roundsWon[choice] + stats.roundsLost[choice];
       }
       if (game.status() == GameStatus::Won) {
@@ -285,78 +277,43 @@ void playFreeplay(int gamesPerSetup, unsigned int& seed, Report& report) {
   std::printf("\nDEBT PACING  (bot vs. the design doc's average player)\n");
   std::printf("  %-34s %10s %10s\n", "", "bot", "design");
   std::printf("  %-34s %7.1f min %7.1f min\n", "Median time to clear the Debt",
-              percentile(clearMinutes, 0.5f), kTargetMedianMinutes);
+              percentile(clearMinutes, 0.5f), targetMedianMinutes);
   std::printf("  %-34s %7.1f min %10s\n", "Fastest 10% of runs",
               percentile(clearMinutes, 0.1f), "15.1 min");
   std::printf("  %-34s %7.1f min %10s\n", "Slowest 10% of runs",
               percentile(clearMinutes, 0.9f), "31.5 min");
   std::printf("  %-34s %11.2f %10.2f\n", "Coins eaten per second",
-              coinsPerSecond / gamesOrOne, kTargetCoinsPerSecond);
+              coinsPerSecond / gamesOrOne, targetCoinsPerSecond);
   std::printf("  %-34s %11.1f %10.1f\n", "Wheel bets per run",
-              betsPerRun / gamesOrOne, kTargetBetsPerRun);
+              betsPerRun / gamesOrOne, targetBetsPerRun);
 }
 
-// Parkour: the bot plays every hand-made level and prints one line per level.
-void playParkour(int gamesPerSetup, unsigned int& seed, Report& report) {
-  printTableHeader("PARKOUR");
-  for (int level = 0; level < parkourLevelCount(); level++) {
-    const std::string label = parkourLevelName(level);
-    Tally tally;
-    for (int i = 0; i < gamesPerSetup; i++) {
-      const GameSetup setup = makeParkourSetup(level);
-      const unsigned int gameSeed = seed;
-      seed++;
-      const Game game = playSolo(setup, gameSeed, "Parkour " + label, kTimeLimit, report);
-      tally.add(game);
-      // Remember each win so the coverage checklist can show the level is beatable.
-      if (game.status() == GameStatus::Won) report.extras["Parkour won: " + label]++;
-    }
-    tally.print(label);
-  }
-}
-
-// Nobody touches the keyboard. An unattended Parkour snake must crash and
-// end the attempt. In Freeplay a crash never ends the run, so there the
-// game must still be going after a minute (with nothing won).
+// Nobody touches the keyboard. A crash never ends a run, so the game must
+// still be going after a minute, with nothing banked.
 void playHandsOff(int gamesPerSetup, unsigned int& seed, Report& report) {
-  // The list of setups to try: one Freeplay map and every Parkour level.
-  // A std::pair glues two values together; here `first` is the name shown
-  // in the table and `second` is the setup itself.
-  const std::string freeplay = "Freeplay 20x20";
-  std::vector<std::pair<std::string, GameSetup>> setups;
-  setups.push_back({freeplay, makeFreeplaySetup(GameMap::fromShape(MapShape::Rectangle, 20, 20))});
-  for (int level = 0; level < parkourLevelCount(); level++) {
-    setups.push_back({std::string("Parkour ") + parkourLevelName(level), makeParkourSetup(level)});
-  }
+  const std::string name = "Freeplay 20x20";
+  const GameSetup setup = makeFreeplaySetup(GameMap::fromShape(MapShape::Rectangle, 20, 20));
 
   printTableHeader("HANDS-OFF  (no input at all, one minute)");
-  for (const auto& entry : setups) {
-    const std::string& name = entry.first;
-    const GameSetup& setup = entry.second;
-    Tally tally;
-    for (int i = 0; i < gamesPerSetup; i++) {
-      // Run the game for a minute without any bot: only update() is called.
-      const unsigned int gameSeed = seed;
-      seed++;
-      seedRandom(gameSeed);
-      Game game(setup);
-      while (isStillPlaying(game) && game.elapsedSeconds() < kHandsOffSeconds) {
-        game.update(kFrameTime);
-      }
-
-      // Freeplay must survive the minute; Parkour must have crashed.
-      const bool isFreeplay = name == freeplay;
-      if (isFreeplay && game.status() == GameStatus::Lost) {
-        report.addProblem("Hands-off " + name, gameSeed, "a Freeplay crash ended the run");
-      }
-      if (!isFreeplay && game.status() != GameStatus::Lost) {
-        report.addProblem("Hands-off " + name, gameSeed, "an idle snake did not crash");
-      }
-      report.addGame(game);
-      tally.add(game);
+  Tally tally;
+  for (int i = 0; i < gamesPerSetup; i++) {
+    // Run the game for a minute without any bot: only update() is called.
+    const unsigned int gameSeed = seed;
+    seed++;
+    seedRandom(gameSeed);
+    Game game(setup);
+    while (isStillPlaying(game) && game.elapsedSeconds() < handsOffSeconds) {
+      game.update(frameTime);
     }
-    tally.print(name);
+
+    // An idle snake cannot earn anything, so it must not have won.
+    if (game.status() == GameStatus::Won) {
+      report.addProblem("Hands-off " + name, gameSeed, "an idle snake won the game");
+    }
+    report.addGame(game);
+    tally.add(game);
   }
+  tally.print(name);
 }
 
 // ===========================================================================
@@ -394,9 +351,7 @@ int printCoverage(const Report& report) {
 
   // One line per kind of item. The loop number is turned back into an
   // ItemType with static_cast to look up the item's name.
-  for (int i = 0; i < kItemTypeCount; i++) {
-    // VIP Points are switched off for now, so none can be picked up.
-    if (static_cast<ItemType>(i) == ItemType::XpOrb) continue;
+  for (int i = 0; i < itemTypeCount; i++) {
     const std::string name = std::string("Picked up: ") + itemName(static_cast<ItemType>(i));
     missing += printCoverageLine(name, totals.itemsCollected[i]);
   }
@@ -426,24 +381,15 @@ int printCoverage(const Report& report) {
   missing += printCoverageLine("Slot machine: pair", totals.slotSpins[1]);
   missing += printCoverageLine("Slot machine: three of a kind", totals.slotSpins[2]);
 
-  // Freeplay crashes cost round money; only Parkour (walls) ends in a real
-  // death. Which thing the snake hits varies a lot from run to run, so the
-  // check is on all Freeplay crashes together.
+  // Crashes cost round money. Which thing the snake hits varies a lot from
+  // run to run, so the check is on all crashes together.
   int freeplayCrashes = 0;
-  for (int i = 0; i < kDeathCauseCount; i++) freeplayCrashes += totals.crashes[i];
-  missing += printCoverageLine("Freeplay crash cost round money", freeplayCrashes);
-  const int wallDeaths = countFor(report.deaths, deathCauseName(DeathCause::Wall));
-  missing += printCoverageLine("Parkour ended: hit a wall", wallDeaths);
+  for (int i = 0; i < crashCauseCount; i++) freeplayCrashes += totals.crashes[i];
+  missing += printCoverageLine("Crash cost round money", freeplayCrashes);
 
-  // Mode results. Listed by name so a result that never happened still shows.
-  std::vector<std::string> modeResults = {
-      "Freeplay: Debt cleared"};
-  for (int level = 0; level < parkourLevelCount(); level++) {
-    modeResults.push_back(std::string("Parkour won: ") + parkourLevelName(level));
-  }
-  for (const std::string& name : modeResults) {
-    missing += printCoverageLine(name, countFor(report.extras, name));
-  }
+  // The run itself: the Debt must have been cleared at least once.
+  const std::string cleared = "Freeplay: Debt cleared";
+  missing += printCoverageLine(cleared, countFor(report.extras, cleared));
   return missing;
 }
 
@@ -467,7 +413,6 @@ int main(int argc, char** argv) {
   // Play all the games. Each function prints its own table and advances `seed`.
   Report report;
   playFreeplay(gamesPerSetup, seed, report);
-  playParkour(gamesPerSetup, seed, report);
   playHandsOff(gamesPerSetup, seed, report);
 
   const int missing = printCoverage(report);

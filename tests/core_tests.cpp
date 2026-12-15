@@ -40,8 +40,8 @@ static void testShapesAreConnected() {
   // count with an int and turn it back into a MapShape with static_cast.
   // MapShape::Count is the last entry, so its number is how many shapes exist.
   for (int shape = 0; shape < static_cast<int>(MapShape::Count); shape++) {
-    for (int w = GameMap::kMinSize; w <= GameMap::kMaxSize; w++) {
-      for (int h = GameMap::kMinSize; h <= GameMap::kMaxSize; h++) {
+    for (int w = GameMap::minSize; w <= GameMap::maxSize; w++) {
+      for (int h = GameMap::minSize; h <= GameMap::maxSize; h++) {
         CHECK(GameMap::fromShape(static_cast<MapShape>(shape), w, h).isFloorConnected());
       }
     }
@@ -102,22 +102,10 @@ static void testSnake() {
   CHECK(snake.direction() == Direction::Left);
 }
 
-// Every Parkour level must be built sensibly: all floor connected, the start
-// cell on floor, and at least one coin to collect.
-static void testParkourLevels() {
-  for (int level = 0; level < parkourLevelCount(); level++) {
-    const GameSetup setup = makeParkourSetup(level);
-    CHECK(setup.map.isFloorConnected());
-    CHECK(setup.map.isWalkable(setup.start));
-    CHECK(!setup.fixedCoins.empty());
-  }
-}
-
 // The rules that must hold after every update, whatever happened.
 // `const Game&` means we look at the caller's game without copying it and
 // promise not to change it.
 static void checkInvariants(const Game& game) {
-  if (game.status() == GameStatus::Lost) return;  // A dead snake may overlap things.
   // Range-based for: `segment` is each part of the snake's body in turn.
   for (Vec2i segment : game.snake().body()) CHECK(game.map().isWalkable(segment));
   for (const Item& item : game.items()) CHECK(game.map().isWalkable(item.position));
@@ -127,26 +115,26 @@ static void checkInvariants(const Game& game) {
         game.map().count(Cell::Floor));
 }
 
-// True until the game is won or lost (an open gambling screen still counts as playing).
+// True until the game is won (an open gambling screen still counts as playing).
 static bool isStillPlaying(const Game& game) {
-  return game.status() != GameStatus::Won && game.status() != GameStatus::Lost;
+  return game.status() != GameStatus::Won;
 }
 
 // The gambling maths in casino.h.
 static void testCasinoMaths() {
   // coinWorth(banked, coinValue): the banked money decides the Debt tier
   // (+10% per 100,000) and coinValue is the round's multiplier.
-  CHECK(coinWorth(0, 1.0f) == 800);        // Tier 0, x1.
-  CHECK(coinWorth(0, 3.0f) == 2400);        // Tier 0, x3.
-  CHECK(coinWorth(150000, 1.0f) == 880);   // Tier 1 is 10% more.
+  CHECK(coinWorth(0, 1.0f) == 400);        // Tier 0, x1.
+  CHECK(coinWorth(0, 3.0f) == 1200);        // Tier 0, x3.
+  CHECK(coinWorth(150000, 1.0f) == 440);   // Tier 1 is 10% more.
   CHECK(coinWorth(2000000, 1.0f) == coinWorth(950000, 1.0f));  // Never past the last tier.
 
   // The wheel has one green pocket, 18 red and 18 black.
   int green = 0;
   int red = 0;
   int black = 0;
-  for (int pocket = 0; pocket < kWheelPockets; pocket++) {
-    const PocketColor color = pocketColor(wheelNumber(pocket));
+  for (int pocket = 0; pocket < wheelPockets; pocket++) {
+    const PocketColor color = pocketColor(pocket);
     if (color == PocketColor::Green) green++;
     if (color == PocketColor::Red) red++;
     if (color == PocketColor::Black) black++;
@@ -161,15 +149,15 @@ static void testCasinoMaths() {
   for (int i = 0; i < 200; i++) {
     const RoundResult result = playRound(RoundChoice::Red, 1000);
     if (result.won) {
-      CHECK(result.banked == 2500);
-      CHECK(pocketColor(result.number) == PocketColor::Red);
+      CHECK(result.banked == 2000);
+      CHECK(pocketColor(result.pocket) == PocketColor::Red);
     } else {
       CHECK(result.banked == 0);
     }
   }
 }
 
-// Lets the bot play many Freeplay games with every mechanic switched on to
+// Lets the bot play many Freeplay games to
 // shake out crashes and broken states. ("Fuzzing" means throwing lots of
 // varied input at a program to see if anything breaks.)
 static void fuzzFreeplay() {
@@ -189,7 +177,7 @@ static void fuzzFreeplay() {
       if (!game.snake().hasQueuedTurn()) game.steer(chooseBotDirection(game));
       // Answer the gambling screens, cycling through the choices.
       if (game.status() == GameStatus::AwaitingRoundChoice) {
-        game.chooseRound(static_cast<RoundChoice>(frame % kRoundChoiceCount));
+        game.chooseRound(static_cast<RoundChoice>(frame % roundChoiceCount));
       }
       if (game.status() == GameStatus::AwaitingSlotChoice) {
         game.spinSlot(static_cast<SlotTarget>(frame % 2));
@@ -198,19 +186,6 @@ static void fuzzFreeplay() {
       game.update(1.0f / 60.0f);
       checkInvariants(game);
     }
-  }
-}
-
-// Every Parkour level must be possible to finish: the bot has to win each
-// one within 20000 frames.
-static void testParkourIsWinnable() {
-  for (int level = 0; level < parkourLevelCount(); level++) {
-    Game game(makeParkourSetup(level));
-    for (int frame = 0; frame < 20000 && game.status() == GameStatus::Running; frame++) {
-      if (!game.snake().hasQueuedTurn()) game.steer(chooseBotDirection(game));
-      game.update(1.0f / 60.0f);
-    }
-    CHECK(game.status() == GameStatus::Won);
   }
 }
 
@@ -223,8 +198,6 @@ int main() {
   testDeadEnds();
   testSnake();
   testCasinoMaths();
-  testParkourLevels();
-  testParkourIsWinnable();
   fuzzFreeplay();
 
   // The return value is the program's exit code: 0 means success, and 1

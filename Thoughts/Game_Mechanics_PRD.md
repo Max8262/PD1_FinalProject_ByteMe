@@ -2,7 +2,7 @@
 
 A snake game built around custom maps, random boosters, and risk/reward mechanics.
 
-> **Removed from the design:** dynamic map events (sudden transformation, rotation, scaling), the low-risk / high-risk Chance Apples, the blocks that appear when the snake goes hungry (Fentanyl / corrupted blocks), and molting with its cloudy-eye period.
+> **Removed from the design:** dynamic map events (sudden transformation, rotation, scaling), the low-risk / high-risk Chance Apples, the blocks that appear when the snake goes hungry (Fentanyl / corrupted blocks), molting with its cloudy-eye period, Experience Points, High-Risk Sacrifice, Comp Mode and Parkour. The game as built is described in `All-In Anaconda.md`.
 
 ## Contents
 
@@ -73,10 +73,6 @@ Magnets spawn randomly on the map and act like real magnets. Food within a set *
 
 Coins add a measily one*x point to the goal, players could bet on it to make a coin worth higher.
 
-### Experience Points
-
-Experience Points would randomly spawn on the map. Users could pick it up and level up their odds.
-
 ---
 
 ## 3. Special Mechanics
@@ -87,29 +83,13 @@ These are original Traditional Chinese specs, translated here with the original 
 
 A short invincible state in which touching the snake's own body does not cause death.
 
-### 3.2 High-Risk Sacrifice (高風險犧牲)
-
-The player stakes **snake length as chips** in exchange for a better jackpot payout.
-
 ---
 
 ## 4. Game Modes
 
-### 4.1 Comp Mode
-
-- **Players:** Player vs Bot.
-- **Map:** Cut along the **diagonal into two halves**. Each half contains only complete grid cells.
-- **Reward choice:** When a player eats a reward on their own half, they choose one of two options:
-  1. **Expand** their own map, or
-  2. **Put it into the jackpot** and gamble.
-
-### 4.2 Freeplay
+### 4.1 Freeplay
 
 The open mode: every booster and special mechanic, on the player's own map.
-
-### 4.3 Parkour
-
-A mode where players practice their movement skills.
 
 ---
 
@@ -119,5 +99,3 @@ Items in the source text that were unclear and need confirming:
 
 3. **Booster types.** Only Speed (Neutral), Reverse Control (Negative), and Head Inversion (Neutral) are classified. Protection, Portal, and Magnets still need a type.
 4. **Head Inversion.** It is marked "under consideration". Is it in scope for v1?
-5. **High-Risk Sacrifice.** The stake size, the jackpot odds, and where it appears (which modes) are undefined.
-6. **Parkour.** There is no spec beyond a one-line description.

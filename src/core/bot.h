@@ -10,8 +10,8 @@
 
 // Switches that change how careful and how greedy the bot is.
 struct BotOptions {
-  // Go after every item on the map (apples, boosters, portals). Off: only
-  // coins and Jackpot Apples are targets.
+  // Go after every item on the map, boosters and portals included. Off: only
+  // Snake Dollars, apples and Jackpot Apples are targets.
   bool seekAllItems = false;
 
   // Refuse to enter a pocket with less room than the snake is long, when

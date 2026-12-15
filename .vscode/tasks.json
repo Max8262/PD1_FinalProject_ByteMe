@@ -1,0 +1,16 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build the game (make)",
+            "type": "shell",
+            "command": "C:/raylib/w64devkit/bin/make.exe",
+            "options": {
+                "cwd": "${workspaceFolder}",
+                "env": { "PATH": "C:/raylib/w64devkit/bin;${env:PATH}" }
+            },
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        }
+    ]
+}

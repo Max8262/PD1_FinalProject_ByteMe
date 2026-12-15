@@ -25,31 +25,32 @@ int coinWorth(int banked, float coinValue);
 
 // `inline constexpr`: a constant fixed at compile time that many files may
 // include without clashing.
-inline constexpr int kWheelPockets = 37;
+inline constexpr int wheelPockets = 37;
 
 // `enum class` = a type with a fixed list of named values.
 enum class PocketColor { Green, Red, Black };
 
-// The number printed on pocket `pocket` (0..36), going round the wheel.
-int wheelNumber(int pocket);
-
-// The colour of a number on the wheel.
-PocketColor pocketColor(int number);
+// The colour of pocket `pocket` (0..36), going round the wheel: pocket 0 is
+// green and the rest take turns being red and black.
+PocketColor pocketColor(int pocket);
 
 // What the player does with a round's money when the round ends.
 enum class RoundChoice { Keep, Red, Black, Green };
-inline constexpr int kRoundChoiceCount = 4;
+inline constexpr int roundChoiceCount = 4;
 
 const char* roundChoiceName(RoundChoice choice);
 
 // What the round's money is multiplied by if the choice wins.
 float roundPayout(RoundChoice choice);
 
+// What would be banked if `choice` won with `roundMoney` in the pot. The
+// roulette screen uses it to show the amount on each card.
+int roundWinnings(RoundChoice choice, int roundMoney);
+
 // The outcome of one round-end decision.
 struct RoundResult {
   RoundChoice choice = RoundChoice::Keep;
   int pocket = 0;       // Where the ball landed (0..36 round the wheel).
-  int number = 0;       // The number printed on that pocket.
   bool won = true;      // Keep always counts as won.
   int roundMoney = 0;   // What was at stake.
   int banked = 0;       // What was added to the player's savings.
@@ -62,18 +63,19 @@ RoundResult playRound(RoundChoice choice, int roundMoney);
 // Three reels, each stopping on one of four symbols. Every spin helps; the
 // more reels match, the bigger the boost.
 
-inline constexpr int kSlotReels = 3;
-inline constexpr int kSlotSymbols = 4;
+inline constexpr int slotReels = 3;
+inline constexpr int slotSymbols = 4;
 
 // What the player wants the slot machine to raise.
 enum class SlotTarget { CoinValue, Percentage };
 
 enum class SlotOutcome { NoMatch, Pair, Triple };
+inline constexpr int slotOutcomeCount = 3;
 
 // The outcome of one spin.
 struct SlotResult {
   SlotTarget target = SlotTarget::CoinValue;
-  int reels[kSlotReels] = {0, 0, 0};  // The symbol (0..3) each reel stopped on.
+  int reels[slotReels] = {0, 0, 0};  // The symbol (0..3) each reel stopped on.
   SlotOutcome outcome = SlotOutcome::NoMatch;
 };
 

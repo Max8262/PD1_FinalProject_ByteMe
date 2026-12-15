@@ -10,9 +10,9 @@
 // Everything inside `namespace { }` can only be seen by this file.
 namespace {
 
-// Food is what a basic bot goes after: Snake Dollars and Jackpot Apples.
+// What a basic bot goes after: Snake Dollars, apples and Jackpot Apples.
 bool isFood(ItemType type) {
-  return type == ItemType::Coin || type == ItemType::JackpotApple;
+  return type == ItemType::Coin || type == ItemType::Apple || type == ItemType::JackpotApple;
 }
 
 // Everything the bot needs to know about the board for one decision. It is
@@ -73,7 +73,7 @@ class BotView {
       reached++;
 
       // Add its safe, not yet visited neighbours to the waiting list.
-      for (Direction direction : kAllDirections) {
+      for (Direction direction : allDirections) {
         const Vec2i next = cell + toVector(direction);
         if (isSafe(next) && !visited[indexOf(next)]) {
           visited[indexOf(next)] = true;
@@ -99,13 +99,13 @@ Direction chooseBotDirection(const Game& game, const BotOptions& options) {
   const BotView view(game, options);
   const Snake& snake = game.snake();
 
-  // 1. The moves that do not kill the snake right away.
+  // 1. The moves that do not crash the snake right away.
   std::vector<Direction> safeMoves;
-  for (Direction direction : kAllDirections) {
+  for (Direction direction : allDirections) {
     if (direction == opposite(snake.direction())) continue;  // Cannot reverse.
     if (view.isSafe(snake.head() + toVector(direction))) safeMoves.push_back(direction);
   }
-  if (safeMoves.empty()) return snake.direction();  // Doomed either way.
+  if (safeMoves.empty()) return snake.direction();  // Every move crashes.
 
   // 2. Breadth-first search outwards from the head. For every reached cell
   //    we remember which first move led there (-1 = not reached yet), so
@@ -135,7 +135,7 @@ Direction chooseBotDirection(const Game& game, const BotOptions& options) {
 
     // Not a target: spread to its neighbours. They are reached through the
     // same first move as this cell.
-    for (Direction direction : kAllDirections) {
+    for (Direction direction : allDirections) {
       const Vec2i next = cell + toVector(direction);
       if (view.isSafe(next) && firstMove[view.indexOf(next)] < 0) {
         firstMove[view.indexOf(next)] = firstMove[view.indexOf(cell)];

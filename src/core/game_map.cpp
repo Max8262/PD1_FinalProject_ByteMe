@@ -14,6 +14,7 @@ namespace {
 // Decides whether a cell belongs to a preset shape. nx and ny are the cell
 // centre's coordinates scaled so the bounding box spans -1..1 on both axes,
 // which makes the same formula work for every map size.
+// <AI assisted>
 bool shapeContains(MapShape shape, float nx, float ny) {
   // Distance from the middle along each axis (fabs = absolute value).
   const float ax = std::fabs(nx);
@@ -61,6 +62,7 @@ GameMap::GameMap(int width, int height, Cell fill)
     : width_(width), height_(height), cells_(width * height, fill) {}
 
 // Builds one of the preset shapes used by the map maker.
+// <AI assisted>
 GameMap GameMap::fromShape(MapShape shape, int width, int height) {
   // Start with nothing but Void, then turn the cells inside the shape into Floor.
   GameMap map(width, height, Cell::Void);
@@ -128,7 +130,7 @@ int GameMap::reachableFloorCount(Vec2i start) const {
     reached++;
 
     // Add its four neighbours to the waiting list, if they are floor and new.
-    for (Direction direction : kAllDirections) {
+    for (Direction direction : allDirections) {
       const Vec2i next = cell + toVector(direction);
       if (isWalkable(next) && !visited[indexOf(next)]) {
         visited[indexOf(next)] = true;
@@ -175,7 +177,7 @@ std::vector<bool> GameMap::deadEndCells() const {
 
         // Count the neighbours that are still open.
         int openNeighbours = 0;
-        for (Direction direction : kAllDirections) {
+        for (Direction direction : allDirections) {
           const Vec2i next = cell + toVector(direction);
           if (inBounds(next) && open[indexOf(next)]) openNeighbours++;
         }

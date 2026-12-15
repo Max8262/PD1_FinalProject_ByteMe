@@ -1,6 +1,7 @@
 // random.h
 // Thin wrappers around rand() so the rest of the code never touches it
-// directly. The game uses them to place items, pick boosters and draw bets.
+// directly. The game uses them to place items, pick boosters, spin the
+// roulette wheel and roll the slot machine.
 
 // `#pragma once`: read this header only once per .cpp file.
 #pragma once

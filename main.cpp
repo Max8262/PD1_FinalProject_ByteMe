@@ -31,14 +31,17 @@ int main(int argc, char** argv) {
   // Open a window the player can resize. The flag must be set before
   // InitWindow.
   SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-  InitWindow(App::kScreenWidth, App::kScreenHeight, "All-In Anaconda");
+  InitWindow(App::screenWidth, App::screenHeight, "All-In Anaconda");
 #if !defined(PLATFORM_WEB)
   MaximizeWindow();  // Start as big as the screen allows; F11 goes borderless.
 #endif
   SetExitKey(KEY_NULL);  // Esc goes back to the menu instead of closing the game.
   SetTargetFPS(60);      // raylib waits at the end of each frame to hold 60 per second.
+  InitAudioDevice();     // Turn the sound on. It must happen before any sound is loaded.
+  SetMasterVolume(0.7f);  // Everything (music and sound effects) plays at 70% loudness.
 
-  // The App is created after the window, because it uses raylib.
+  // The App is created after the window and the audio device, because it
+  // uses raylib to load its sounds.
   App app;
   // Developer testing: `all_in_anaconda --bot` starts a game played by the bot.
   // argv[1] is a C string, so it is turned into a std::string to compare with ==.
@@ -55,6 +58,8 @@ int main(int argc, char** argv) {
   }
 #endif
 
+  app.unloadSounds();  // Free the sounds first, then turn the sound off.
+  CloseAudioDevice();
   CloseWindow();
   return 0;
 }

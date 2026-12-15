@@ -1,4 +1,5 @@
 // widgets.h
+// <AI assisted>
 // Small UI pieces shared by every screen: buttons, text helpers, panels, a
 // progress bar and a number input box.
 //
@@ -54,7 +55,7 @@ class NumberField {
   void setValue(int value);
 
  private:
-  static constexpr int kMaxDigits = 2;  // The box accepts at most 2 digits (up to 99).
+  static constexpr int maxDigits = 2;  // The box accepts at most 2 digits (up to 99).
 
   std::string text_;      // The digits typed so far.
   bool focused_ = false;  // True after the box was clicked: typing goes into it.

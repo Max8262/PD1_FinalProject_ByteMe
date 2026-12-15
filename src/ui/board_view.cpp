@@ -1,4 +1,5 @@
 // board_view.cpp
+// <AI assisted>
 // Draws the playfield: the map's cells, the items, the snake and the
 // announcement text. The game only knows grid cells such as (3, 5); this file
 // works out where each cell is on screen and draws it.
@@ -6,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 
 #include "core/game_config.h"
 #include "ui/theme.h"
@@ -29,7 +29,6 @@ ItemStyle itemStyle(ItemType type) {
   switch (type) {
     case ItemType::Coin:           return {{255, 205, 60, 255}, "$"};
     case ItemType::Apple:          return {{120, 220, 110, 255}, "a"};
-    case ItemType::XpOrb:          return {{120, 200, 255, 255}, "x"};
     case ItemType::JackpotApple:   return {{235, 70, 70, 255}, "J"};
     case ItemType::SpeedUp:        return {{255, 150, 50, 255}, ">"};
     case ItemType::SpeedDown:      return {{110, 140, 230, 255}, "<"};
@@ -75,7 +74,7 @@ void drawSnake(const Game& game, const BoardLayout& layout) {
     // the calculated green value is converted with static_cast.
     const unsigned char green = static_cast<unsigned char>(200 - 90 * fade);
     Color color = {40, green, 80, 255};
-    if (i == 0) color = theme::kSnakeHead;
+    if (i == 0) color = theme::snakeHeadColor;
     if (blink) color = WHITE;
     DrawRectangleRec(inset, color);
   }
@@ -97,41 +96,85 @@ void drawSnake(const Game& game, const BoardLayout& layout) {
     // Sideways is the facing vector turned by 90 degrees: (x, y) -> (-y, x).
     const float eyeX = centerX + facing.x * forward - facing.y * sideways * side;
     const float eyeY = centerY + facing.y * forward + facing.x * sideways * side;
-    DrawCircleV({eyeX, eyeY}, eyeRadius, theme::kSnakeEye);
+    DrawCircleV({eyeX, eyeY}, eyeRadius, theme::snakeEyeColor);
   }
 
   // A blue outline round the head shows the Tarnished Chip protection.
   if (game.effects().active(EffectType::Protection)) {
-    DrawRectangleLinesEx(head, 2.0f, theme::kShield);
+    DrawRectangleLinesEx(head, 2.0f, theme::shieldColor);
   }
 }
 
-// Shows the game's latest message (for example after a crash) on a dark
-// strip at the top of the board.
+// While effects are running, the board gets a thick coloured frame: one
+// ring per active effect, each in that effect's colour. It can be seen
+// without looking away from the snake. The rings are drawn just outside
+// the board, so they never cover a cell.
+void drawEffectFrames(const Game& game, Rectangle area) {
+  const float thickness = 6.0f;
+  Rectangle frame = area;
+  int rings = 0;
+
+  // Go through every effect type; see hud.cpp for how this loop works.
+  for (int i = 0; i < static_cast<int>(EffectType::Count); i++) {
+    const EffectType type = static_cast<EffectType>(i);
+    if (!game.effects().active(type)) continue;
+
+    // Each ring is one step bigger than the last. There is room for three
+    // round the board; more effects than that at once are very rare.
+    if (rings >= 3) break;
+    frame.x -= thickness;
+    frame.y -= thickness;
+    frame.width += 2 * thickness;
+    frame.height += 2 * thickness;
+    DrawRectangleLinesEx(frame, thickness, effectColor(type));
+    rings++;
+  }
+}
+
+// Shows the game's latest message (for example "SPEED UP!") as big text
+// over the middle of the board. It fades out while it is on screen.
 void drawAnnouncement(const Game& game, Rectangle area) {
   if (!game.hasAnnouncement()) return;
 
   // The message is a std::string; c_str() gives the C-style text raylib wants.
-  // MeasureText gives the width in pixels the text will have.
   const char* text = game.announcement().c_str();
-  const int textWidth = MeasureText(text, theme::kTextSize);
+
+  // Start with very large text and shrink it until the message fits across
+  // the board. MeasureText gives the width in pixels the text will have.
+  int fontSize = 84;
+  const int maxWidth = static_cast<int>(area.width) - 40;
+  while (fontSize > 24 && MeasureText(text, fontSize) > maxWidth) fontSize -= 4;
+
+  // The older the message, the more see-through it is: fully solid when new,
+  // gone when its time is up.
+  float strength = 1.0f - game.announcementAge() / config::announcementDuration;
+  if (strength < 0.0f) strength = 0.0f;
+
   const int centerX = static_cast<int>(area.x + area.width / 2);
-  const int y = static_cast<int>(area.y) + 8;
+  const int y = static_cast<int>(area.y + area.height / 2) - fontSize / 2;
 
-  // The strip is a little bigger than the text: 12 pixels extra left and
-  // right, 6 above and below. Rectangle needs float values.
-  const float stripX = static_cast<float>(centerX - textWidth / 2 - 12);
-  const float stripY = static_cast<float>(y - 6);
-  const float stripWidth = static_cast<float>(textWidth + 24);
-  const float stripHeight = static_cast<float>(theme::kTextSize + 12);
-  const Rectangle strip = {stripX, stripY, stripWidth, stripHeight};
-
-  // Fade makes the black see-through, so the board shows a little.
-  DrawRectangleRec(strip, Fade(BLACK, 0.75f));
-  drawTextCentered(text, centerX, y, theme::kTextSize, theme::kAccent);
+  // A black copy a few pixels down and right works as a shadow, so the text
+  // can be read on top of anything. Fade makes a colour see-through.
+  drawTextCentered(text, centerX + 4, y + 4, fontSize, Fade(BLACK, strength));
+  drawTextCentered(text, centerX, y, fontSize, Fade(theme::accentColor, strength));
 }
 
 }  // namespace
+
+// The colour that stands for each effect, on the frame round the board and
+// on its countdown bar in the side panel.
+Color effectColor(EffectType type) {
+  switch (type) {
+    case EffectType::SpeedUp:        return {255, 150, 50, 255};   // Orange, like Hot Streak.
+    case EffectType::SpeedDown:      return {110, 140, 230, 255};  // Blue, like Cold Feet.
+    case EffectType::ReverseControl: return {230, 110, 210, 255};  // Pink, like Crooked Dealer.
+    case EffectType::Protection:     return {90, 220, 255, 255};   // Cyan, like Tarnished Chip.
+    case EffectType::Invincible:     return {255, 255, 255, 255};  // White.
+    case EffectType::Magnet:         return {240, 240, 110, 255};  // Yellow, like Chip Magnet.
+    case EffectType::Count:          break;                        // Not a real effect.
+  }
+  return WHITE;
+}
 
 // Works out how big one cell can be so the whole map fits in `area`, and
 // where the map's top-left corner goes so it ends up centred.
@@ -194,13 +237,10 @@ void drawMapCells(const GameMap& map, const BoardLayout& layout) {
           // Checkerboard so movement is easy to read: cells where x + y is
           // even get the light colour, the others the dark one.
           if ((x + y) % 2 == 0) {
-            DrawRectangleRec(cell, theme::kFloorLight);
+            DrawRectangleRec(cell, theme::floorLightColor);
           } else {
-            DrawRectangleRec(cell, theme::kFloorDark);
+            DrawRectangleRec(cell, theme::floorDarkColor);
           }
-          break;
-        case Cell::Wall:
-          DrawRectangleRec(cell, theme::kWall);
           break;
       }
     }
@@ -219,7 +259,7 @@ void drawItemIcon(ItemType type, Rectangle cell) {
   if (fontSize >= 8) {
     // Moving up by half the font size centres the letter vertically.
     drawTextCentered(style.glyph, static_cast<int>(center.x),
-                     static_cast<int>(center.y) - fontSize / 2, fontSize, theme::kBackground);
+                     static_cast<int>(center.y) - fontSize / 2, fontSize, theme::backgroundColor);
   }
 }
 
@@ -236,5 +276,6 @@ void drawBoard(const Game& game, Rectangle area) {
     drawItemIcon(item.type, cellRectangle(layout, item.position));
   }
   drawSnake(game, layout);
+  drawEffectFrames(game, area);
   drawAnnouncement(game, area);
 }
